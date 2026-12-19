@@ -24,3 +24,5 @@
       tags: graphics
     - role: plasma
       tags: plasma
+    - role: networking
+      tags: networking
