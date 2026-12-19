@@ -32,6 +32,8 @@
       tags: audio
     - role: desktop_apps
       tags: desktop_apps
+    - role: deb_installer
+      tags: deb_installer
     - role: printing
       tags: printing
     - role: wallet

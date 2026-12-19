@@ -1,0 +1,76 @@
+---
+- name: Ensure the local applications directory exists
+  ansible.builtin.file:
+    path: /usr/local/share/applications
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the local Debian package handler
+  ansible.builtin.copy:
+    dest: /usr/local/share/applications/workstation-deb-installer.desktop
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=Install Debian package
+      Name[ru]=Установить DEB-пакет
+      Comment=Open Konsole and install a local package with APT
+      Exec=/usr/bin/konsole --hold -e /usr/bin/sudo /usr/bin/apt install -- %f
+      Icon=application-vnd.debian.binary-package
+      Terminal=false
+      NoDisplay=true
+      MimeType=application/vnd.debian.binary-package;application/x-deb;
+
+- name: Look up the target desktop user's home directory
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ workstation_android_user }}"
+
+- name: Ensure the target user's configuration directory exists
+  ansible.builtin.file:
+    path: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/.config"
+    state: directory
+  become_user: "{{ workstation_android_user }}"
+
+- name: Inspect the KDE Debian package associations
+  ansible.builtin.command:
+    argv:
+      - kreadconfig6
+      - --file
+      - "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/.config/kde-mimeapps.list"
+      - --group
+      - Default Applications
+      - --key
+      - "{{ item }}"
+  become_user: "{{ workstation_android_user }}"
+  loop:
+    - application/vnd.debian.binary-package
+    - application/x-deb
+  register: workstation_deb_associations
+  changed_when: false
+  check_mode: false
+
+- name: Associate Debian packages with the local terminal installer in KDE
+  ansible.builtin.command:
+    argv:
+      - kwriteconfig6
+      - --file
+      - "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/.config/kde-mimeapps.list"
+      - --group
+      - Default Applications
+      - --key
+      - "{{ item.item }}"
+      - "workstation-deb-installer.desktop;"
+  become_user: "{{ workstation_android_user }}"
+  loop: "{{ workstation_deb_associations.results }}"
+  when:
+    - not ansible_check_mode
+    - (item.stdout | trim) != 'workstation-deb-installer.desktop;'
+
+# Use a desktop entry with separate arguments, not a shell command.
+# APT retains its normal confirmation and dependency resolution.
+# No GUI runs as root and no background package service is installed.

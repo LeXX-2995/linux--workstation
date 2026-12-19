@@ -77,12 +77,14 @@ bash bootstrap.sh --tags daily_apps
 bash bootstrap.sh --tags wireguard
 bash bootstrap.sh --tags printing
 bash bootstrap.sh --tags wallet
+bash bootstrap.sh --tags deb_installer
 ```
 
 When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook`. Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
 
 ## First-login checks and remaining manual tasks
 
+- Local DEB files: Dolphin opens the approved terminal installer in Konsole, which runs sudo and APT with normal confirmation. Only install packages from trusted sources. The role does not install GDebi, PackageKit or Discover.
 - KWallet: log out and back in after installing the wallet role, then let Plasma create or unlock the encrypted wallet. Use the login password if automatic unlocking is desired; fingerprint-only login may require manual wallet unlock. Do not use an empty wallet password.
 - Fingerprint: run `fprintd-enroll`, then `fprintd-verify` as the desktop user. Test password fallback, sudo, PolicyKit, SDDM and screen lock. KWallet may still request a password after fingerprint-only login.
 - Check `dotnet --list-sdks`, `dotnet workload list`, `node --version` and `npm --version`. SDK 8.0.428 and 10.0.400 and MAUI workload set 10.0.405.2 are pinned.
