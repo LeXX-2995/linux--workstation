@@ -1,0 +1,15 @@
+---
+- name: Install approved desktop applications
+  ansible.builtin.apt:
+    name:
+      - dolphin
+      - konsole
+      - kate
+      - ark
+      - spectacle
+      - gwenview
+      - okular
+      - udisks2
+      - kio-extras
+    state: present
+    install_recommends: false
