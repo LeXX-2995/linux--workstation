@@ -89,6 +89,7 @@ When necessary, choose the target user explicitly with `--user lexx` and hardwar
 - Fingerprint: run `fprintd-enroll`, then `fprintd-verify` as the desktop user. Test password fallback, sudo, PolicyKit, SDDM and screen lock. KWallet may still request a password after fingerprint-only login.
 - Check `dotnet --list-sdks`, `dotnet workload list`, `node --version` and `npm --version`. SDK 8.0.428 and 10.0.400 and MAUI workload set 10.0.405.2 are pinned.
 - The Android SDK and JDK live under `~/Android`. The AVD `Zebra_TC15` uses Android 11 / API 30, x86_64, 720×1600, 280 dpi, 4 GiB RAM and four vCPUs. Log out/in after KVM group changes before running `emulator -accel-check` or `emulator -avd Zebra_TC15`.
+- Rider and DataGrip are installed per user in `~/.local/opt/jetbrains/` with launchers in `~/.local/bin/` and the KDE application menu. They can use their built-in updater without sudo. After migrating from an earlier system-wide installation, close both IDEs and run `bash bootstrap.sh --tags ide`; the role copies the existing pinned installations and leaves the old `/opt/jetbrains` application directories intact for recovery. Log out/in if `~/.local/bin` was newly created and is not yet in PATH. IDE settings remain in their existing user configuration directories.
 - Sign in to GitHub, JetBrains, Chrome, ChatGPT, Claude, Telegram, Mailspring, Postman and other apps yourself. No account or application data is migrated.
 - Import the internal WireGuard configuration into NetworkManager manually. AmneziaVPN and E-IMZO Next are intentionally manual installations; no work GitLab URLs, keys or credentials are committed.
 - Add printers in Plasma System Settings and scan documents with Skanpage. CUPS, IPP-over-USB and SANE AirScan are installed; model-specific drivers are added only if needed. Printer sharing is not enabled by the role.
@@ -132,7 +133,7 @@ The initial common-auth backup is at `/root/common-auth.before-workstation-finge
 
 ## Reproducibility and testing
 
-Ubuntu packages use the configured signed repositories and their currently available updates. The developer SDKs and selected upstream application releases are version-pinned; some vendor applications use their official stable/latest channel (Chrome, ChatGPT, Claude, AnyDesk, Telegram and Postman). Standalone installations are system-owned and need deliberate updates. The script never performs a full distribution upgrade, firmware update or automatic power tuning.
+Ubuntu packages use the configured signed repositories and their currently available updates. The developer SDKs and selected upstream application releases are version-pinned; some vendor applications use their official stable/latest channel (Chrome, ChatGPT, Claude, AnyDesk, Telegram and Postman). Rider and DataGrip are pinned only for initial installation; re-running the role preserves existing user installations and their in-app updates. Other system-owned standalone installations need deliberate updates. The script never performs a full distribution upgrade, firmware update or automatic power tuning.
 
 Docker, KDE Connect, KDE PIM/Akonadi, a second office suite, Snap/Flatpak applications and Toolbox are not installed by these roles. Existing packages from the Ubuntu Server installer are not removed automatically.
 

@@ -1,97 +1,197 @@
 ---
-- name: Check the requested JetBrains installation
-  ansible.builtin.stat:
-    path: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}/bin/{{ jetbrains_product.launcher }}.sh"
-  register: jetbrains_installed
-
-- name: Download and install the requested JetBrains version
-  when: not jetbrains_installed.stat.exists and not ansible_check_mode
+- name: Install and expose the IDE as the workstation user
+  become: true
+  become_user: "{{ workstation_android_user }}"
+  vars:
+    jetbrains_dir: "{{ workstation_jetbrains_root }}/{{ jetbrains_product.id }}"
+    jetbrains_bin: "{{ jetbrains_dir }}/bin/{{ jetbrains_product.launcher }}.sh"
+    jetbrains_legacy_dir: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
   block:
-    - name: Fetch official JetBrains release metadata
-      ansible.builtin.uri:
-        url: "https://data.services.jetbrains.com/products/releases?code={{ jetbrains_product.code }}&type=release&latest=false"
-        return_content: true
-        status_code: 200
-      register: jetbrains_metadata
-
-    - name: Find the requested stable release
-      ansible.builtin.set_fact:
-        jetbrains_matching_releases: "{{ jetbrains_metadata.json[jetbrains_product.code] | selectattr('version', 'equalto', jetbrains_product.version) | list }}"
-
-    - name: Require the requested release to exist
-      ansible.builtin.assert:
-        that:
-          - jetbrains_matching_releases | length > 0
-          - jetbrains_matching_releases[0].downloads.linux.checksumLink is defined
-
-    - name: Download and verify the Linux x86-64 archive
-      ansible.builtin.get_url:
-        url: "{{ jetbrains_matching_releases[0].downloads.linux.link }}"
-        checksum: "sha256:{{ jetbrains_matching_releases[0].downloads.linux.checksumLink }}"
-        dest: "/var/cache/workstation/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}.tar.gz"
-        mode: '0600'
-        timeout: 120
-
-    - name: Create the versioned JetBrains directory
-      ansible.builtin.file:
-        path: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
-        state: directory
-        owner: root
-        group: root
-        mode: '0755'
-
-    - name: Extract the verified archive
-      ansible.builtin.unarchive:
-        src: "/var/cache/workstation/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}.tar.gz"
-        dest: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
-        remote_src: true
-        extra_opts:
-          - --strip-components=1
-        owner: root
-        group: root
-
-    - name: Verify the installed IDE launcher
+    - name: Check the existing user installation directory
       ansible.builtin.stat:
-        path: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}/bin/{{ jetbrains_product.launcher }}.sh"
-      register: jetbrains_verified
+        path: "{{ jetbrains_dir }}"
+        follow: false
+      register: jetbrains_user_dir
 
-    - name: Require an executable launcher
+    - name: Check the existing user IDE launcher
+      ansible.builtin.stat:
+        path: "{{ jetbrains_bin }}"
+      register: jetbrains_installed
+
+    - name: Refuse to overwrite an incomplete or unexpected user installation
       ansible.builtin.assert:
         that:
-          - jetbrains_verified.stat.exists
-          - jetbrains_verified.stat.executable
+          - not jetbrains_user_dir.stat.exists or (jetbrains_user_dir.stat.isdir | default(false) and jetbrains_installed.stat.exists and jetbrains_installed.stat.executable | default(false))
+        fail_msg: "Inspect {{ jetbrains_dir }} before retrying; the role will not overwrite an existing incomplete or unexpected installation."
 
-    - name: Remove the downloaded archive after installation
+    - name: Install the IDE only if it is not already installed
+      when: not jetbrains_user_dir.stat.exists and not ansible_check_mode
+      block:
+        - name: Check for the previously installed system IDE
+          ansible.builtin.stat:
+            path: "{{ jetbrains_legacy_dir }}/bin/{{ jetbrains_product.launcher }}.sh"
+          register: jetbrains_legacy
+
+        - name: Create private staging directory on the destination filesystem
+          ansible.builtin.tempfile:
+            state: directory
+            path: "{{ workstation_jetbrains_root }}"
+            prefix: ".{{ jetbrains_product.id }}-staging-"
+          register: jetbrains_stage
+
+        - name: Create staged application directory
+          ansible.builtin.file:
+            path: "{{ jetbrains_stage.path }}/app"
+            state: directory
+            mode: '0755'
+
+        - name: Copy the previous installation without preserving root ownership
+          ansible.builtin.command:
+            argv:
+              - cp
+              - --archive
+              - --no-preserve=ownership
+              - --
+              - "{{ jetbrains_legacy_dir }}/."
+              - "{{ jetbrains_stage.path }}/app/"
+          when: jetbrains_legacy.stat.exists and jetbrains_legacy.stat.executable
+
+        - name: Download and verify the initial release on a clean installation
+          when: not (jetbrains_legacy.stat.exists and jetbrains_legacy.stat.executable | default(false))
+          block:
+            - name: Fetch official JetBrains release metadata
+              ansible.builtin.uri:
+                url: "https://data.services.jetbrains.com/products/releases?code={{ jetbrains_product.code }}&type=release&latest=false"
+                return_content: true
+                status_code: 200
+              register: jetbrains_metadata
+
+            - name: Find the requested stable release
+              ansible.builtin.set_fact:
+                jetbrains_matching_releases: "{{ jetbrains_metadata.json[jetbrains_product.code] | selectattr('version', 'equalto', jetbrains_product.version) | list }}"
+
+            - name: Require the requested release to exist
+              ansible.builtin.assert:
+                that:
+                  - jetbrains_matching_releases | length > 0
+                  - jetbrains_matching_releases[0].downloads.linux.checksumLink is defined
+
+            - name: Download and verify the Linux x86-64 archive
+              ansible.builtin.get_url:
+                url: "{{ jetbrains_matching_releases[0].downloads.linux.link }}"
+                checksum: "sha256:{{ jetbrains_matching_releases[0].downloads.linux.checksumLink }}"
+                dest: "{{ jetbrains_stage.path }}/download.tar.gz"
+                mode: '0600'
+                timeout: 120
+
+            - name: Extract the verified archive as the workstation user
+              ansible.builtin.unarchive:
+                src: "{{ jetbrains_stage.path }}/download.tar.gz"
+                dest: "{{ jetbrains_stage.path }}/app"
+                remote_src: true
+                extra_opts:
+                  - --strip-components=1
+
+        - name: Make the staged application writable by its owner
+          ansible.builtin.command:
+            argv:
+              - chmod
+              - -R
+              - u+rwX
+              - "{{ jetbrains_stage.path }}/app"
+
+        - name: Verify the staged launcher
+          ansible.builtin.stat:
+            path: "{{ jetbrains_stage.path }}/app/bin/{{ jetbrains_product.launcher }}.sh"
+          register: jetbrains_verified
+
+        - name: Require an executable and user-owned launcher
+          ansible.builtin.assert:
+            that:
+              - jetbrains_verified.stat.exists
+              - jetbrains_verified.stat.executable
+              - jetbrains_verified.stat.pw_name == workstation_android_user
+
+        - name: Publish the staged application without replacing an existing directory
+          ansible.builtin.command:
+            argv:
+              - mv
+              - -T
+              - --no-clobber
+              - --
+              - "{{ jetbrains_stage.path }}/app"
+              - "{{ jetbrains_dir }}"
+
+        - name: Verify that the installation was published
+          ansible.builtin.stat:
+            path: "{{ jetbrains_stage.path }}/app"
+          register: jetbrains_unpublished
+
+        - name: Abort if another installation appeared during deployment
+          ansible.builtin.assert:
+            that:
+              - not jetbrains_unpublished.stat.exists
+
+      always:
+        - name: Clean up the private staging directory
+          ansible.builtin.file:
+            path: "{{ jetbrains_stage.path }}"
+            state: absent
+          when: jetbrains_stage is defined and jetbrains_stage.path is defined
+
+    - name: Verify the user IDE launcher
+      ansible.builtin.stat:
+        path: "{{ jetbrains_bin }}"
+      register: jetbrains_user_launcher
+      when: not ansible_check_mode
+
+    - name: Require a user-owned writable IDE before exposing it
+      ansible.builtin.assert:
+        that:
+          - jetbrains_user_launcher.stat.exists
+          - jetbrains_user_launcher.stat.executable
+          - jetbrains_user_launcher.stat.writeable
+          - jetbrains_user_launcher.stat.pw_name == workstation_android_user
+      when: not ansible_check_mode
+
+    - name: Add a user command-line launcher
       ansible.builtin.file:
-        path: "/var/cache/workstation/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}.tar.gz"
-        state: absent
+        src: "{{ jetbrains_bin }}"
+        dest: "{{ workstation_jetbrains_home }}/.local/bin/{{ jetbrains_product.launcher }}"
+        state: link
+      when: not ansible_check_mode
 
-- name: Expose the current JetBrains version
+    - name: Add a user KDE application-menu entry
+      ansible.builtin.copy:
+        dest: "{{ workstation_jetbrains_home }}/.local/share/applications/workstation-{{ jetbrains_product.id }}.desktop"
+        mode: '0644'
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name={{ jetbrains_product.name }}
+          Exec="{{ jetbrains_bin }}" %f
+          Icon={{ jetbrains_dir }}/bin/{{ jetbrains_product.launcher }}.svg
+          Terminal=false
+          Categories=Development;IDE;
+      when: not ansible_check_mode
+
+- name: Inspect the old system command-line launcher
+  ansible.builtin.stat:
+    path: "/usr/local/bin/{{ jetbrains_product.launcher }}"
+    follow: false
+  register: jetbrains_old_link
+
+- name: Remove the old managed system command-line launcher
   ansible.builtin.file:
-    src: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
-    dest: "/opt/jetbrains/{{ jetbrains_product.id }}"
-    state: link
-  when: not ansible_check_mode
+    path: "/usr/local/bin/{{ jetbrains_product.launcher }}"
+    state: absent
+  when:
+    - not ansible_check_mode
+    - jetbrains_old_link.stat.islnk | default(false)
+    - jetbrains_old_link.stat.lnk_target | default('') == '/opt/jetbrains/' ~ jetbrains_product.id ~ '/bin/' ~ jetbrains_product.launcher ~ '.sh'
 
-- name: Add command-line launcher
+- name: Remove the old managed system desktop entry
   ansible.builtin.file:
-    src: "/opt/jetbrains/{{ jetbrains_product.id }}/bin/{{ jetbrains_product.launcher }}.sh"
-    dest: "/usr/local/bin/{{ jetbrains_product.launcher }}"
-    state: link
-  when: not ansible_check_mode
-
-- name: Add KDE application-menu entry
-  ansible.builtin.copy:
-    dest: "/usr/local/share/applications/workstation-{{ jetbrains_product.id }}.desktop"
-    owner: root
-    group: root
-    mode: '0644'
-    content: |
-      [Desktop Entry]
-      Type=Application
-      Name={{ jetbrains_product.name }}
-      Exec=/opt/jetbrains/{{ jetbrains_product.id }}/bin/{{ jetbrains_product.launcher }}.sh %f
-      Icon=/opt/jetbrains/{{ jetbrains_product.id }}/bin/{{ jetbrains_product.launcher }}.svg
-      Terminal=false
-      Categories=Development;IDE;
+    path: "/usr/local/share/applications/workstation-{{ jetbrains_product.id }}.desktop"
+    state: absent
   when: not ansible_check_mode

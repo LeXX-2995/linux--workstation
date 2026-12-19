@@ -43,17 +43,26 @@
     install_recommends: false
     update_cache: true
 
-- name: Create JetBrains installation and launcher directories
+- name: Resolve the workstation user's home directory
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ workstation_android_user }}"
+
+- name: Set user-owned JetBrains installation paths
+  ansible.builtin.set_fact:
+    workstation_jetbrains_home: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}"
+    workstation_jetbrains_root: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/.local/opt/jetbrains"
+
+- name: Create user-owned IDE and launcher directories
+  become: true
+  become_user: "{{ workstation_android_user }}"
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    owner: root
-    group: root
-    mode: '0755'
   loop:
-    - /opt/jetbrains
-    - /var/cache/workstation
-    - /usr/local/share/applications
+    - "{{ workstation_jetbrains_root }}"
+    - "{{ workstation_jetbrains_home }}/.local/bin"
+    - "{{ workstation_jetbrains_home }}/.local/share/applications"
 
 - name: Install approved standalone JetBrains IDEs
   ansible.builtin.include_tasks: install_jetbrains.yml
