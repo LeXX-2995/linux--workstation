@@ -1,0 +1,70 @@
+---
+- name: Check the standalone application executable
+  ansible.builtin.stat:
+    path: "/opt/workstation-apps/{{ daily_archive.id }}/{{ daily_archive.executable }}"
+  register: daily_archive_installed
+
+- name: Download and extract the standalone application
+  when: not daily_archive_installed.stat.exists
+  block:
+    - name: Create the application directory
+      ansible.builtin.file:
+        path: "/opt/workstation-apps/{{ daily_archive.id }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Download the official stable application archive
+      ansible.builtin.get_url:
+        url: "{{ daily_archive.url }}"
+        dest: "/var/cache/workstation/{{ daily_archive.archive }}"
+        mode: '0600'
+        timeout: 120
+
+    - name: Extract the application
+      ansible.builtin.unarchive:
+        src: "/var/cache/workstation/{{ daily_archive.archive }}"
+        dest: "/opt/workstation-apps/{{ daily_archive.id }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+        owner: root
+        group: root
+
+    - name: Verify that the standalone executable exists
+      ansible.builtin.stat:
+        path: "/opt/workstation-apps/{{ daily_archive.id }}/{{ daily_archive.executable }}"
+      register: daily_executable
+
+    - name: Require an executable application launcher
+      ansible.builtin.assert:
+        that:
+          - daily_executable.stat.exists
+          - daily_executable.stat.executable
+
+    - name: Remove the downloaded archive
+      ansible.builtin.file:
+        path: "/var/cache/workstation/{{ daily_archive.archive }}"
+        state: absent
+
+- name: Expose the application in the system PATH
+  ansible.builtin.file:
+    src: "/opt/workstation-apps/{{ daily_archive.id }}/{{ daily_archive.executable }}"
+    dest: "/usr/local/bin/{{ daily_archive.id }}"
+    state: link
+
+- name: Install application menu entry
+  ansible.builtin.copy:
+    dest: "/usr/local/share/applications/workstation-{{ daily_archive.id }}.desktop"
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name={{ daily_archive.name }}
+      Exec=/opt/workstation-apps/{{ daily_archive.id }}/{{ daily_archive.executable }} %U
+      Icon={{ daily_archive.icon }}
+      Terminal=false
+      Categories={{ daily_archive.category }}
