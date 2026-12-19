@@ -40,3 +40,5 @@
       tags: dotnet
     - role: android
       tags: android
+    - role: ide
+      tags: ide
