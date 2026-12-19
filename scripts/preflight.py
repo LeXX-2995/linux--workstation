@@ -2,14 +2,13 @@
 """Validate the approved Ubuntu package set with APT, without installing it."""
 
 import argparse
+import ast
 import pathlib
 import re
 import subprocess
 import sys
 
 import yaml
-from jinja2 import StrictUndefined
-from jinja2.nativetypes import NativeEnvironment
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # The roles below configure their own external, signed repositories first.
@@ -20,7 +19,22 @@ def read_yaml(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def apt_names(tasks, env, variables):
+def resolve_package_template(template, variables):
+    # Only the two explicitly used list-template forms are supported.
+    # Fail closed if a future role introduces an unrecognised expression.
+    direct = re.fullmatch(r"\{\{\s*([a-zA-Z_][a-zA-Z_0-9]*)\s*\}\}", template)
+    if direct:
+        return variables[direct[1]]
+    combined = re.fullmatch(
+        r"\{\{\s*(\[.*\])\s*\+\s*\(([a-zA-Z_][a-zA-Z_0-9]*)\s*\|\s*default\(\[\]\)\)\s*\}\}",
+        template,
+    )
+    if combined:
+        return ast.literal_eval(combined[1]) + variables.get(combined[2], [])
+    raise ValueError(f"Unsupported approved-package expression: {template!r}")
+
+
+def apt_names(tasks, variables):
     if not isinstance(tasks, list):
         return
     for task in tasks:
@@ -30,7 +44,7 @@ def apt_names(tasks, env, variables):
         if isinstance(apt, dict) and "name" in apt:
             names = apt["name"]
             if isinstance(names, str) and "{{" in names:
-                names = env.from_string(names).render(**variables)
+                names = resolve_package_template(names, variables)
             if isinstance(names, str):
                 names = [names]
             if not isinstance(names, list):
@@ -40,7 +54,7 @@ def apt_names(tasks, env, variables):
                     raise ValueError(f"Unexpected package name: {name!r}")
                 yield name
         for key in ("block", "rescue", "always"):
-            yield from apt_names(task.get(key), env, variables)
+            yield from apt_names(task.get(key), variables)
 
 
 def main():
@@ -61,14 +75,13 @@ def main():
     elif not selected <= available:
         parser.error(f"Unknown roles: {', '.join(sorted(selected - available))}")
 
-    env = NativeEnvironment(undefined=StrictUndefined)
     names = set()
     for role in play["roles"]:
         name = role["role"]
         if name not in selected or name in EXTERNAL_REPOSITORY_ROLES:
             continue
         path = ROOT / "roles" / name / "tasks" / "main.yml"
-        names.update(apt_names(read_yaml(path), env, profile))
+        names.update(apt_names(read_yaml(path), profile))
 
     packages = sorted(names)
     print(f"Ubuntu packages selected for preflight: {len(packages)}")
