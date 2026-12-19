@@ -1,0 +1,8 @@
+---
+- name: Install approved power management packages
+  ansible.builtin.apt:
+    name: "{{ ['powerdevil', 'power-profiles-daemon', 'upower', 'powertop', 'lm-sensors'] + (workstation_power_extra_packages | default([])) }}"
+    state: present
+    install_recommends: false
+
+# PowerTOP is used for diagnosis only; never apply automatic tuning.
