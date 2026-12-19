@@ -3,6 +3,7 @@
   ansible.builtin.apt:
     name:
       - kwallet6
+      - libqca-qt6-plugins
       - kwalletmanager
       - libpam-kwallet5
     state: present
