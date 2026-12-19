@@ -26,3 +26,5 @@
       tags: plasma
     - role: networking
       tags: networking
+    - role: power
+      tags: power
