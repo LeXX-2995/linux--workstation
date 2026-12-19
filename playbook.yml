@@ -36,6 +36,8 @@
       tags: fingerprint
     - role: cli
       tags: cli
+    - role: system_config
+      tags: system_config
     - role: dotnet
       tags: dotnet
     - role: android
