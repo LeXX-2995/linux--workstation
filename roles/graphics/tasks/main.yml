@@ -1,0 +1,6 @@
+---
+- name: Install the approved graphics packages
+  ansible.builtin.apt:
+    name: "{{ ['libgl1-mesa-dri', 'mesa-vulkan-drivers', 'xwayland', 'mesa-utils'] + (workstation_graphics_extra_packages | default([])) }}"
+    state: present
+    install_recommends: false
