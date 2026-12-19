@@ -1,0 +1,12 @@
+---
+workstation_jetbrains_products:
+  - id: rider
+    code: RD
+    name: JetBrains Rider
+    version: '2026.3.1'
+    launcher: rider
+  - id: datagrip
+    code: DG
+    name: JetBrains DataGrip
+    version: '2026.3.1'
+    launcher: datagrip
