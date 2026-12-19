@@ -5,3 +5,6 @@ workstation_kernel_packages:
   - linux-firmware
   - intel-microcode
   - fwupd
+
+workstation_graphics_extra_packages:
+  - intel-media-va-driver
