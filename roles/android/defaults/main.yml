@@ -1,0 +1,12 @@
+---
+workstation_android_user: "{{ lookup('ansible.builtin.env', 'SUDO_USER') | default(lookup('ansible.builtin.env', 'USER'), true) }}"
+workstation_android_avd_name: Zebra_TC15
+workstation_android_system_image: 'system-images;android-30;google_apis;x86_64'
+workstation_android_avd_settings:
+  hw.lcd.width: '720'
+  hw.lcd.height: '1600'
+  hw.lcd.density: '280'
+  hw.ramSize: '4096'
+  hw.cpu.ncore: '4'
+  hw.gpu.enabled: 'yes'
+  hw.gpu.mode: auto
