@@ -32,3 +32,5 @@
       tags: audio
     - role: desktop_apps
       tags: desktop_apps
+    - role: fingerprint
+      tags: fingerprint
