@@ -1,0 +1,78 @@
+---
+- name: Ensure application directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /etc/apt/keyrings
+    - /var/cache/workstation
+    - /opt/workstation-apps
+    - /usr/local/share/applications
+
+- name: Install the official Anthropic repository signing key
+  ansible.builtin.get_url:
+    url: https://downloads.claude.ai/claude-desktop/key.asc
+    dest: /etc/apt/keyrings/workstation-claude-desktop.asc
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configure the signed Claude Desktop APT repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/workstation-claude-desktop.sources
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      Types: deb
+      URIs: https://downloads.claude.ai/claude-desktop/apt/stable
+      Suites: stable
+      Components: main
+      Architectures: amd64
+      Signed-By: /etc/apt/keyrings/workstation-claude-desktop.asc
+
+- name: Install Claude Desktop
+  ansible.builtin.apt:
+    name: claude-desktop
+    state: present
+    install_recommends: false
+    update_cache: true
+
+- name: Inspect currently installed packages
+  ansible.builtin.package_facts:
+    manager: apt
+  when: not ansible_check_mode
+
+# These official bootstrap packages configure their vendors' update channels.
+- name: Install Chrome and ChatGPT from official vendor packages
+  ansible.builtin.apt:
+    deb: "{{ item.url }}"
+    state: present
+    install_recommends: false
+  loop: "{{ workstation_daily_vendor_debs }}"
+  when:
+    - not ansible_check_mode
+    - item.package not in ansible_facts.packages
+
+- name: Install the approved pinned GitHub vendor packages
+  ansible.builtin.include_tasks: github_deb.yml
+  loop: "{{ workstation_daily_github_debs }}"
+  loop_control:
+    loop_var: daily_deb
+  when:
+    - not ansible_check_mode
+    - daily_deb.package not in ansible_facts.packages
+
+- name: Install approved standalone applications
+  ansible.builtin.include_tasks: archive.yml
+  loop: "{{ workstation_daily_archives }}"
+  loop_control:
+    loop_var: daily_archive
+  when: not ansible_check_mode
+
+# The separate anydesk role owns AnyDesk installation.
+# No remote-access credentials, tokens, application accounts or user data are imported.
+# Telegram and Postman are system-owned; refresh their vendor archives consciously.
