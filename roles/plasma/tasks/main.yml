@@ -1,0 +1,18 @@
+---
+- name: Install the approved Plasma desktop components
+  ansible.builtin.apt:
+    name:
+      - plasma-desktop
+      - plasma-workspace
+      - plasma-session-wayland
+      - kwin-wayland
+      - sddm
+      - sddm-theme-breeze
+      - breeze
+      - breeze-icon-theme
+      - systemsettings
+      - kscreen
+      - polkit-kde-agent-1
+      - xdg-desktop-portal-kde
+    state: present
+    install_recommends: false
