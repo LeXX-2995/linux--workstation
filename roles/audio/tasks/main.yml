@@ -1,0 +1,6 @@
+---
+- name: Install approved audio packages
+  ansible.builtin.apt:
+    name: "{{ ['pipewire-audio', 'wireplumber', 'plasma-pa', 'libspa-0.2-bluetooth', 'alsa-ucm-conf', 'alsa-utils'] + (workstation_audio_extra_packages | default([])) }}"
+    state: present
+    install_recommends: false
