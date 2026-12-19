@@ -1,0 +1,185 @@
+---
+- name: Require a regular workstation user
+  ansible.builtin.assert:
+    that:
+      - workstation_android_user | length > 0
+      - workstation_android_user != 'root'
+    fail_msg: "Run as your regular user with sudo access or set -e workstation_android_user=YOUR_USER."
+
+- name: Look up the workstation user's home
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ workstation_android_user }}"
+
+- name: Define Android installation paths
+  ansible.builtin.set_fact:
+    workstation_android_home: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}"
+    workstation_android_sdk: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/Android/Sdk"
+    workstation_android_jdk: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/Android/jdk"
+
+- name: Ensure KVM device access group exists
+  ansible.builtin.group:
+    name: kvm
+    system: true
+    state: present
+
+- name: Grant the workstation user KVM access
+  ansible.builtin.user:
+    name: "{{ workstation_android_user }}"
+    groups: kvm
+    append: true
+
+- name: Configure Android tools as the workstation user
+  become_user: "{{ workstation_android_user }}"
+  when: not ansible_check_mode
+  environment:
+    HOME: "{{ workstation_android_home }}"
+    DOTNET_ROOT: "{{ workstation_dotnet_root | default('/usr/share/dotnet') }}"
+    DOTNET_NOLOGO: 'true'
+    ANDROID_HOME: "{{ workstation_android_sdk }}"
+    ANDROID_SDK_ROOT: "{{ workstation_android_sdk }}"
+    JAVA_HOME: "{{ workstation_android_jdk }}"
+  block:
+    - name: Create user-owned installation and bootstrap directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - "{{ workstation_android_home }}/Android"
+        - "{{ workstation_android_home }}/.cache/workstation/android-bootstrap"
+        - "{{ workstation_android_home }}/.config/plasma-workspace/env"
+
+    - name: Pin SDK for Android dependency installation
+      ansible.builtin.copy:
+        dest: "{{ workstation_android_home }}/.cache/workstation/android-bootstrap/global.json"
+        content: |
+          {
+            "sdk": {
+              "version": "10.0.400",
+              "rollForward": "disable"
+            }
+          }
+        mode: '0644'
+
+    - name: Create a minimal Android SDK dependency project
+      ansible.builtin.copy:
+        dest: "{{ workstation_android_home }}/.cache/workstation/android-bootstrap/AndroidBootstrap.csproj"
+        content: |
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net10.0-android</TargetFramework>
+              <OutputType>Exe</OutputType>
+            </PropertyGroup>
+          </Project>
+        mode: '0644'
+
+    - name: Install Java and Android SDK required by .NET Android
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/dotnet
+          - build
+          - AndroidBootstrap.csproj
+          - -t:InstallAndroidDependencies
+          - -f
+          - net10.0-android
+          - "-p:AndroidSdkDirectory={{ workstation_android_sdk }}"
+          - "-p:JavaSdkDirectory={{ workstation_android_jdk }}"
+          - "-p:AcceptAndroidSDKLicenses=True"
+        chdir: "{{ workstation_android_home }}/.cache/workstation/android-bootstrap"
+
+    - name: Find Google's SDK manager installed by .NET
+      ansible.builtin.find:
+        paths: "{{ workstation_android_sdk }}/cmdline-tools"
+        patterns: sdkmanager
+        recurse: true
+        file_type: file
+      register: workstation_android_sdkmanagers
+
+    - name: Verify the official SDK manager exists
+      ansible.builtin.assert:
+        that: workstation_android_sdkmanagers.matched > 0
+
+    - name: Select the installed SDK command-line tools directory
+      ansible.builtin.set_fact:
+        workstation_android_cmdline_bin: "{{ (workstation_android_sdkmanagers.files | map(attribute='path') | sort | last) | dirname }}"
+
+    - name: Install Google emulator and Android 11 test image
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_cmdline_bin }}/sdkmanager"
+          - "--sdk_root={{ workstation_android_sdk }}"
+          - --install
+          - emulator
+          - platform-tools
+          - "{{ workstation_android_system_image }}"
+        stdin: "y\ny\ny\ny\n"
+
+    - name: Create the single Zebra test AVD
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_cmdline_bin }}/avdmanager"
+          - create
+          - avd
+          - --name
+          - "{{ workstation_android_avd_name }}"
+          - --package
+          - "{{ workstation_android_system_image }}"
+        stdin: "no"
+        creates: "{{ workstation_android_home }}/.android/avd/{{ workstation_android_avd_name }}.ini"
+
+    - name: Apply the approved Zebra emulator hardware settings
+      ansible.builtin.lineinfile:
+        path: "{{ workstation_android_home }}/.android/avd/{{ workstation_android_avd_name }}.avd/config.ini"
+        regexp: "^{{ item.key | regex_escape }}[[:space:]]*="
+        line: "{{ item.key }}={{ item.value }}"
+      loop: "{{ workstation_android_avd_settings | dict2items }}"
+
+    - name: Export Android environment for KDE and its applications
+      ansible.builtin.copy:
+        dest: "{{ workstation_android_home }}/.config/plasma-workspace/env/workstation-android.sh"
+        mode: '0644'
+        content: |
+          export ANDROID_HOME="{{ workstation_android_sdk }}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export JAVA_HOME="{{ workstation_android_jdk }}"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:{{ workstation_android_cmdline_bin }}:$PATH"
+
+    - name: Load the same Android environment in shell login sessions
+      ansible.builtin.blockinfile:
+        path: "{{ workstation_android_home }}/.profile"
+        create: true
+        marker: "# {mark} WORKSTATION ANDROID"
+        block: |
+          if [ -r "$HOME/.config/plasma-workspace/env/workstation-android.sh" ]; then
+              . "$HOME/.config/plasma-workspace/env/workstation-android.sh"
+          fi
+
+    - name: Verify Java compiler is installed
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_jdk }}/bin/javac"
+          - -version
+      changed_when: false
+
+    - name: Verify Android debug bridge
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_sdk }}/platform-tools/adb"
+          - version
+      changed_when: false
+
+    - name: Verify the configured emulator exists
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_sdk }}/emulator/emulator"
+          - -list-avds
+      register: workstation_android_avds
+      changed_when: false
+
+    - name: Check the Zebra emulator is registered
+      ansible.builtin.assert:
+        that: workstation_android_avd_name in workstation_android_avds.stdout_lines
+
+# Log out and back in before starting the emulator to refresh group membership.
+# Verify /dev/kvm access and emulator acceleration on the installed target.
