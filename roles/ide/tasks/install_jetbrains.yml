@@ -1,0 +1,97 @@
+---
+- name: Check the requested JetBrains installation
+  ansible.builtin.stat:
+    path: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}/bin/{{ jetbrains_product.launcher }}.sh"
+  register: jetbrains_installed
+
+- name: Download and install the requested JetBrains version
+  when: not jetbrains_installed.stat.exists and not ansible_check_mode
+  block:
+    - name: Fetch official JetBrains release metadata
+      ansible.builtin.uri:
+        url: "https://data.services.jetbrains.com/products/releases?code={{ jetbrains_product.code }}&type=release&latest=false"
+        return_content: true
+        status_code: 200
+      register: jetbrains_metadata
+
+    - name: Find the requested stable release
+      ansible.builtin.set_fact:
+        jetbrains_matching_releases: "{{ jetbrains_metadata.json[jetbrains_product.code] | selectattr('version', 'equalto', jetbrains_product.version) | list }}"
+
+    - name: Require the requested release to exist
+      ansible.builtin.assert:
+        that:
+          - jetbrains_matching_releases | length > 0
+          - jetbrains_matching_releases[0].downloads.linux.checksumLink is defined
+
+    - name: Download and verify the Linux x86-64 archive
+      ansible.builtin.get_url:
+        url: "{{ jetbrains_matching_releases[0].downloads.linux.link }}"
+        checksum: "sha256:{{ jetbrains_matching_releases[0].downloads.linux.checksumLink }}"
+        dest: "/var/cache/workstation/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}.tar.gz"
+        mode: '0600'
+        timeout: 120
+
+    - name: Create the versioned JetBrains directory
+      ansible.builtin.file:
+        path: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Extract the verified archive
+      ansible.builtin.unarchive:
+        src: "/var/cache/workstation/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}.tar.gz"
+        dest: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+        owner: root
+        group: root
+
+    - name: Verify the installed IDE launcher
+      ansible.builtin.stat:
+        path: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}/bin/{{ jetbrains_product.launcher }}.sh"
+      register: jetbrains_verified
+
+    - name: Require an executable launcher
+      ansible.builtin.assert:
+        that:
+          - jetbrains_verified.stat.exists
+          - jetbrains_verified.stat.executable
+
+    - name: Remove the downloaded archive after installation
+      ansible.builtin.file:
+        path: "/var/cache/workstation/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}.tar.gz"
+        state: absent
+
+- name: Expose the current JetBrains version
+  ansible.builtin.file:
+    src: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
+    dest: "/opt/jetbrains/{{ jetbrains_product.id }}"
+    state: link
+  when: not ansible_check_mode
+
+- name: Add command-line launcher
+  ansible.builtin.file:
+    src: "/opt/jetbrains/{{ jetbrains_product.id }}/bin/{{ jetbrains_product.launcher }}.sh"
+    dest: "/usr/local/bin/{{ jetbrains_product.launcher }}"
+    state: link
+  when: not ansible_check_mode
+
+- name: Add KDE application-menu entry
+  ansible.builtin.copy:
+    dest: "/usr/local/share/applications/workstation-{{ jetbrains_product.id }}.desktop"
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name={{ jetbrains_product.name }}
+      Exec=/opt/jetbrains/{{ jetbrains_product.id }}/bin/{{ jetbrains_product.launcher }}.sh %f
+      Icon=/opt/jetbrains/{{ jetbrains_product.id }}/bin/{{ jetbrains_product.launcher }}.svg
+      Terminal=false
+      Categories=Development;IDE;
+  when: not ansible_check_mode
