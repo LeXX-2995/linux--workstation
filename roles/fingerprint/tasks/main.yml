@@ -1,0 +1,7 @@
+---
+# PAM integration is deferred until the reader is tested on the installed system.
+- name: Install fingerprint reader service
+  ansible.builtin.apt:
+    name: fprintd
+    state: present
+    install_recommends: false
