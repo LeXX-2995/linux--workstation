@@ -1,0 +1,14 @@
+---
+- name: Install approved KDE Wallet components
+  ansible.builtin.apt:
+    name:
+      - kwallet6
+      - kwalletmanager
+      - libpam-kwallet5
+    state: present
+    install_recommends: false
+
+# KWallet is activated in the user's graphical session when needed.
+# Use the packaged PAM integration; do not rewrite existing PAM configuration.
+# Fingerprint-only login cannot supply the wallet password.
+# Never create an unencrypted wallet or disable credential encryption.

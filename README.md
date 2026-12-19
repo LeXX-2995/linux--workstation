@@ -7,7 +7,7 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 - Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64).
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
-- Plasma Wayland with SDDM, NetworkManager, PipeWire, fingerprint authentication, printing and scanning, and the individually approved applications.
+- Plasma Wayland with SDDM, NetworkManager, PipeWire, KWallet, fingerprint authentication, printing and scanning, and the individually approved applications.
 
 This is a post-install configurator, **not** a disk partitioner, ISO builder or unattended OS installer. It does not erase drives, change Secure Boot, reboot automatically, or import secrets.
 
@@ -74,12 +74,14 @@ bash bootstrap.sh --tags ide
 bash bootstrap.sh --tags daily_apps
 bash bootstrap.sh --tags wireguard
 bash bootstrap.sh --tags printing
+bash bootstrap.sh --tags wallet
 ```
 
 When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook`. Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
 
 ## First-login checks and remaining manual tasks
 
+- KWallet: log out and back in after installing the wallet role, then let Plasma create or unlock the encrypted wallet. Use the login password if automatic unlocking is desired; fingerprint-only login may require manual wallet unlock. Do not use an empty wallet password.
 - Fingerprint: run `fprintd-enroll`, then `fprintd-verify` as the desktop user. Test password fallback, sudo, PolicyKit, SDDM and screen lock. KWallet may still request a password after fingerprint-only login.
 - Check `dotnet --list-sdks`, `dotnet workload list`, `node --version` and `npm --version`. SDK 8.0.428 and 10.0.400 and MAUI workload set 10.0.405.2 are pinned.
 - The Android SDK and JDK live under `~/Android`. The AVD `Zebra_TC15` uses Android 11 / API 30, x86_64, 720×1600, 280 dpi, 4 GiB RAM and four vCPUs. Log out/in after KVM group changes before running `emulator -accel-check` or `emulator -avd Zebra_TC15`.

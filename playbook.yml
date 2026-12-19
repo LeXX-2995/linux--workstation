@@ -34,6 +34,8 @@
       tags: desktop_apps
     - role: printing
       tags: printing
+    - role: wallet
+      tags: wallet
     - role: fingerprint
       tags: fingerprint
     - role: cli
