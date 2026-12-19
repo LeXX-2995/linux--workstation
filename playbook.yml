@@ -48,3 +48,5 @@
       tags: anydesk
     - role: daily_apps
       tags: daily_apps
+    - role: wireguard
+      tags: wireguard
