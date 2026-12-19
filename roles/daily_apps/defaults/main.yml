@@ -1,0 +1,41 @@
+---
+workstation_daily_vendor_debs:
+  - package: google-chrome-stable
+    url: https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+  - package: chatgpt
+    url: https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb
+
+# Use the same upstream releases currently installed on EliteBook.
+workstation_daily_github_debs:
+  - package: mailspring
+    repository: Foundry376/Mailspring
+    tag: '1.26.2'
+    asset_pattern: '^mailspring.*amd64[.]deb$'
+  - package: onlyoffice-desktopeditors
+    repository: ONLYOFFICE/DesktopEditors
+    tag: v10.0.0
+    asset_pattern: '^onlyoffice-desktopeditors_amd64[.]deb$'
+  - package: rustdesk
+    repository: rustdesk/rustdesk
+    tag: '1.5.5'
+    asset_pattern: '^rustdesk-1[.]5[.]5-x86_64[.]deb$'
+  - package: yamusic-rs
+    repository: SpolzerMod/yamusic-rs
+    tag: v1.2.1
+    asset_pattern: '^yamusic-rs.*amd64[.]deb$'
+
+workstation_daily_archives:
+  - id: telegram
+    name: Telegram Desktop
+    url: https://telegram.org/dl/desktop/linux
+    executable: Telegram
+    archive: telegram.tar.xz
+    icon: telegram
+    category: Network;InstantMessaging;
+  - id: postman
+    name: Postman
+    url: https://dl.pstmn.io/download/latest/linux64
+    executable: Postman
+    archive: postman.tar.gz
+    icon: /opt/workstation-apps/postman/app/resources/app/assets/icon.png
+    category: Development;
