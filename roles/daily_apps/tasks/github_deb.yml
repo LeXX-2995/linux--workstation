@@ -1,0 +1,41 @@
+---
+- name: Fetch the specified upstream release metadata
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ daily_deb.repository }}/releases/tags/{{ daily_deb.tag }}"
+    return_content: true
+    status_code: 200
+    headers:
+      Accept: application/vnd.github+json
+  register: daily_release
+
+- name: Select the vendor's x86-64 Debian package
+  ansible.builtin.set_fact:
+    daily_matching_assets: "{{ daily_release.json.assets | selectattr('name', 'match', daily_deb.asset_pattern) | list }}"
+
+- name: Require exactly one matching package
+  ansible.builtin.assert:
+    that:
+      - daily_matching_assets | length == 1
+      - daily_matching_assets[0].digest is defined
+      - daily_matching_assets[0].digest is string
+      - daily_matching_assets[0].digest is match('^sha256:[0-9a-f]{64}$')
+    fail_msg: "Cannot safely resolve the requested release asset and checksum for {{ daily_deb.package }}."
+
+- name: Download and verify the vendor package
+  ansible.builtin.get_url:
+    url: "{{ daily_matching_assets[0].browser_download_url }}"
+    dest: "/var/cache/workstation/{{ daily_deb.package }}.deb"
+    checksum: "{{ daily_matching_assets[0].digest }}"
+    mode: '0644'
+    timeout: 120
+
+- name: Install approved vendor package
+  ansible.builtin.apt:
+    deb: "/var/cache/workstation/{{ daily_deb.package }}.deb"
+    state: present
+    install_recommends: false
+
+- name: Remove the downloaded installation package
+  ansible.builtin.file:
+    path: "/var/cache/workstation/{{ daily_deb.package }}.deb"
+    state: absent
