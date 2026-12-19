@@ -110,6 +110,16 @@
         'maui-android' not in workstation_dotnet_workloads.stdout or
         (workstation_dotnet_workload_version.stdout | trim) != workstation_dotnet_maui_workload_version
 
+    - name: Update workloads to the approved workload set
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_dotnet_root }}/dotnet"
+          - workload
+          - update
+          - --version
+          - "{{ workstation_dotnet_maui_workload_version }}"
+        chdir: /var/lib/workstation/dotnet
+
     - name: Verify both SDK versions are available
       ansible.builtin.command:
         argv:
