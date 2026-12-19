@@ -44,3 +44,5 @@
       tags: ide
     - role: nodejs
       tags: nodejs
+    - role: anydesk
+      tags: anydesk
