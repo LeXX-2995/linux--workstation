@@ -28,3 +28,5 @@
       tags: networking
     - role: power
       tags: power
+    - role: audio
+      tags: audio
