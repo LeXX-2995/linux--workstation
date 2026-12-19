@@ -1,0 +1,7 @@
+---
+# HP EliteBook 840 G10 — Intel Raptor Lake
+workstation_kernel_packages:
+  - linux-oem-7.3
+  - linux-firmware
+  - intel-microcode
+  - fwupd
