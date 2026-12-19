@@ -11,3 +11,6 @@ workstation_graphics_extra_packages:
 
 workstation_power_extra_packages:
   - thermald
+
+workstation_audio_extra_packages:
+  - firmware-sof-signed
