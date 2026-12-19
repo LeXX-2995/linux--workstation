@@ -15,7 +15,40 @@
   ansible.builtin.set_fact:
     workstation_android_home: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}"
     workstation_android_sdk: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/Android/Sdk"
-    workstation_android_jdk: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/Android/jdk"
+    workstation_android_jdk: /usr/lib/jvm/java-17-openjdk-amd64
+    workstation_android_legacy_jdk: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/Android/jdk"
+
+- name: Install the system Java 17 development kit from Ubuntu
+  ansible.builtin.apt:
+    name: openjdk-17-jdk-headless
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Verify the system JDK before configuring Android
+  ansible.builtin.command:
+    argv:
+      - "{{ workstation_android_jdk }}/bin/javac"
+      - -version
+  register: workstation_system_javac
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Require Java 17
+  ansible.builtin.assert:
+    that:
+      - workstation_system_javac.stdout is match('^javac 17([.]|$)')
+  when: not ansible_check_mode
+
+- name: Export a system-wide default JAVA_HOME for login shells
+  ansible.builtin.copy:
+    dest: /etc/profile.d/workstation-java.sh
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      export JAVA_HOME="${JAVA_HOME:-{{ workstation_android_jdk }}}"
 
 - name: Ensure KVM device access group exists
   ansible.builtin.group:
@@ -74,7 +107,7 @@
           </Project>
         mode: '0644'
 
-    - name: Install Java and Android SDK required by .NET Android
+    - name: Install Android SDK dependencies using the system JDK
       ansible.builtin.command:
         argv:
           - /usr/local/bin/dotnet
@@ -134,6 +167,50 @@
         regexp: '^{{ item.key | regex_escape }}\s*='
         line: "{{ item.key }}={{ item.value }}"
       loop: "{{ workstation_android_avd_settings | dict2items }}"
+
+    - name: Inspect the legacy user JDK path
+      ansible.builtin.stat:
+        path: "{{ workstation_android_legacy_jdk }}"
+        follow: false
+      register: workstation_legacy_jdk
+
+    - name: Refuse to overwrite an unexpected legacy JDK path
+      ansible.builtin.assert:
+        that:
+          - not workstation_legacy_jdk.stat.exists or workstation_legacy_jdk.stat.isdir | default(false) or (workstation_legacy_jdk.stat.islnk | default(false) and workstation_legacy_jdk.stat.lnk_source | default('') == workstation_android_jdk)
+        fail_msg: "Inspect {{ workstation_android_legacy_jdk }} before retrying."
+
+    - name: Preserve the previous user JDK for recovery
+      when: workstation_legacy_jdk.stat.isdir | default(false)
+      block:
+        - name: Check the previous JDK backup path
+          ansible.builtin.stat:
+            path: "{{ workstation_android_legacy_jdk }}.before-system"
+            follow: false
+          register: workstation_legacy_jdk_backup
+
+        - name: Refuse to replace a previous backup
+          ansible.builtin.assert:
+            that:
+              - not workstation_legacy_jdk_backup.stat.exists
+            fail_msg: "A JDK backup already exists; inspect it before retrying."
+
+        - name: Move the previous JDK aside without deleting it
+          ansible.builtin.command:
+            argv:
+              - mv
+              - -T
+              - --no-clobber
+              - --
+              - "{{ workstation_android_legacy_jdk }}"
+              - "{{ workstation_android_legacy_jdk }}.before-system"
+
+    - name: Preserve the old JDK path for existing IDE settings
+      ansible.builtin.file:
+        src: "{{ workstation_android_jdk }}"
+        dest: "{{ workstation_android_legacy_jdk }}"
+        state: link
+        follow: false
 
     - name: Export Android environment for KDE and its applications
       ansible.builtin.copy:
