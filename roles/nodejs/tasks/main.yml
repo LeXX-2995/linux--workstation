@@ -1,0 +1,87 @@
+---
+- name: Configure the pinned Node.js release
+  ansible.builtin.set_fact:
+    workstation_node_version: '26.15.1'
+    workstation_node_sha256: '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd'
+
+- name: Define Node.js release paths
+  ansible.builtin.set_fact:
+    workstation_node_archive: "node-v{{ workstation_node_version }}-linux-x64.tar.gz"
+    workstation_node_install_dir: "/opt/nodejs/{{ workstation_node_version }}"
+
+- name: Check the installed Node.js binary
+  ansible.builtin.stat:
+    path: "{{ workstation_node_install_dir }}/bin/node"
+  register: workstation_node_installed
+
+- name: Install the official Node.js distribution
+  when: not workstation_node_installed.stat.exists and not ansible_check_mode
+  block:
+    - name: Create installation and download directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - "{{ workstation_node_install_dir }}"
+        - /var/cache/workstation
+
+    - name: Download and verify the pinned Node.js archive
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/v{{ workstation_node_version }}/{{ workstation_node_archive }}"
+        dest: "/var/cache/workstation/{{ workstation_node_archive }}"
+        checksum: "sha256:{{ workstation_node_sha256 }}"
+        mode: '0600'
+
+    - name: Extract Node.js and bundled npm
+      ansible.builtin.unarchive:
+        src: "/var/cache/workstation/{{ workstation_node_archive }}"
+        dest: "{{ workstation_node_install_dir }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+        owner: root
+        group: root
+
+    - name: Remove downloaded archive
+      ansible.builtin.file:
+        path: "/var/cache/workstation/{{ workstation_node_archive }}"
+        state: absent
+
+- name: Expose Node.js and bundled npm tools in the system PATH
+  ansible.builtin.file:
+    src: "{{ workstation_node_install_dir }}/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop:
+    - node
+    - npm
+    - npx
+  when: not ansible_check_mode
+
+# Node 26's official Linux distribution requires libatomic.
+# The previously approved compiler toolchain is expected to provide libatomic1.
+# A missing runtime library is reported by the verification below.
+- name: Verify the Node.js runtime
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/node
+      - --version
+  register: workstation_node_actual
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Require the pinned Node.js version
+  ansible.builtin.assert:
+    that: (workstation_node_actual.stdout | trim) == ('v' + workstation_node_version)
+  when: not ansible_check_mode
+
+- name: Verify bundled npm
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/npm
+      - --version
+  changed_when: false
+  when: not ansible_check_mode
