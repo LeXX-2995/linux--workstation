@@ -53,40 +53,6 @@
     workstation_jetbrains_home: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}"
     workstation_jetbrains_root: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/.local/opt/jetbrains"
 
-- name: Inspect installed VS Code extensions
-  become: true
-  become_user: "{{ workstation_android_user }}"
-  environment:
-    HOME: "{{ workstation_jetbrains_home }}"
-  ansible.builtin.command:
-    argv: [/usr/bin/code, --list-extensions]
-  register: workstation_vscode_extensions
-  changed_when: false
-  when: not ansible_check_mode
-
-- name: Install the official MAUI VS Code extension and its dependencies
-  become: true
-  become_user: "{{ workstation_android_user }}"
-  environment:
-    HOME: "{{ workstation_jetbrains_home }}"
-  ansible.builtin.command:
-    argv: [/usr/bin/code, --install-extension, ms-dotnettools.dotnet-maui]
-  when:
-    - not ansible_check_mode
-    - "'ms-dotnettools.dotnet-maui' not in (workstation_vscode_extensions.stdout_lines | map('lower') | list)"
-
-- name: Disable experimental BuildX without overwriting other VS Code settings
-  become: true
-  become_user: "{{ workstation_android_user }}"
-  environment:
-    HOME: "{{ workstation_jetbrains_home }}"
-  ansible.builtin.script: "{{ role_path }}/files/vscode_buildx.py"
-  args:
-    executable: /usr/bin/python3
-  register: workstation_vscode_buildx
-  changed_when: "'CHANGED' in workstation_vscode_buildx.stdout_lines"
-  when: not ansible_check_mode
-
 - name: Create user-owned IDE and launcher directories
   become: true
   become_user: "{{ workstation_android_user }}"
