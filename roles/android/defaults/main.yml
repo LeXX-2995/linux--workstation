@@ -10,3 +10,4 @@ workstation_android_avd_settings:
   hw.cpu.ncore: '4'
   hw.gpu.enabled: 'yes'
   hw.gpu.mode: auto
+  hw.keyboard: 'yes'
