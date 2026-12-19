@@ -7,7 +7,7 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 - Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64).
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
-- Plasma Wayland with SDDM, NetworkManager, PipeWire, fingerprint authentication and the individually approved applications.
+- Plasma Wayland with SDDM, NetworkManager, PipeWire, fingerprint authentication, printing and scanning, and the individually approved applications.
 
 This is a post-install configurator, **not** a disk partitioner, ISO builder or unattended OS installer. It does not erase drives, change Secure Boot, reboot automatically, or import secrets.
 
@@ -15,17 +15,17 @@ This is a post-install configurator, **not** a disk partitioner, ISO builder or 
 
 1. Confirm the correct target disk in the Ubuntu Server installer. Existing data on the chosen disk is erased if you choose to use the entire disk. Keep any SSH/key backups outside that disk and accessible.
 2. Boot in UEFI mode, keep Secure Boot as it is, install the standard Ubuntu Server system. Use a regular sudo-capable user (e.g. `lexx`). Do not select optional featured server snaps. Arrange working internet access; Ethernet or USB tethering is useful if Wi-Fi is not available in the installer.
-3. Reboot, remove the installation USB and log in locally. This repository is private: restore your existing GitHub SSH credentials manually or use your normal authenticated GitHub checkout method.
+3. Reboot, remove the installation USB and log in locally. This repository is public; no GitHub authentication is needed for an HTTPS checkout.
 4. Install the minimal approved checkout tools if needed and clone the repository:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends git openssh-client ca-certificates
-git clone git@github.com:LeXX-2995/linux--workstation.git ~/linux--workstation
+git clone https://github.com/LeXX-2995/linux--workstation.git ~/linux--workstation
 cd ~/linux--workstation
 ```
 
-For the GitHub SSH host key, follow GitHub's official verification process on first connection. Do not disable host-key checking or put access tokens in shell commands. A local copy of this repository can also be transferred from a USB drive if needed; no application data or keys should be included.
+If using SSH instead of HTTPS, follow GitHub's official host-key verification process. Do not disable host-key checking or put access tokens in shell commands. A local copy of this repository can also be transferred from a USB drive if needed; no application data or keys should be included.
 
 ## Recommended first deployment
 
@@ -73,6 +73,7 @@ bash bootstrap.sh --tags dotnet,android
 bash bootstrap.sh --tags ide
 bash bootstrap.sh --tags daily_apps
 bash bootstrap.sh --tags wireguard
+bash bootstrap.sh --tags printing
 ```
 
 When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook`. Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
@@ -84,6 +85,7 @@ When necessary, choose the target user explicitly with `--user lexx` and hardwar
 - The Android SDK and JDK live under `~/Android`. The AVD `Zebra_TC15` uses Android 11 / API 30, x86_64, 720×1600, 280 dpi, 4 GiB RAM and four vCPUs. Log out/in after KVM group changes before running `emulator -accel-check` or `emulator -avd Zebra_TC15`.
 - Sign in to GitHub, JetBrains, Chrome, ChatGPT, Claude, Telegram, Mailspring, Postman and other apps yourself. No account or application data is migrated.
 - Import the internal WireGuard configuration into NetworkManager manually. AmneziaVPN and E-IMZO Next are intentionally manual installations; no work GitLab URLs, keys or credentials are committed.
+- Add printers in Plasma System Settings and scan documents with Skanpage. CUPS, IPP-over-USB and SANE AirScan are installed; model-specific drivers are added only if needed. Printer sharing is not enabled by the role.
 - AnyDesk is installed for outgoing sessions under Wayland. Its incoming sessions require Xorg. No unattended remote-access credentials are configured.
 
 ## Recovery

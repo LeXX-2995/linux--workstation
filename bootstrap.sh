@@ -8,7 +8,7 @@ profile=elitebook
 workstation_user=""
 tags=""
 mode=apply
-base_tags=kernel,graphics,plasma,networking,power,audio,desktop_apps,fingerprint,cli,system_config,wireguard
+base_tags=kernel,graphics,plasma,networking,power,audio,desktop_apps,printing,fingerprint,cli,system_config,wireguard
 apps_tags=dotnet,android,ide,nodejs,anydesk,daily_apps
 
 usage() {

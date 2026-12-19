@@ -1,0 +1,28 @@
+---
+- name: Install approved printing and scanning packages
+  ansible.builtin.apt:
+    name:
+      - skanpage
+      - sane-utils
+      - sane-airscan
+      - cups
+      - cups-filters
+      - print-manager
+      - ipp-usb
+      - avahi-daemon
+    state: present
+    install_recommends: false
+
+- name: Enable local printing and network device discovery
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - cups.service
+    - avahi-daemon.service
+
+# Keep the distribution's CUPS access controls and local listening defaults.
+# Do not enable print sharing, open firewall ports or configure printer queues.
+# IPP-over-USB devices are handled by ipp-usb's package-provided activation.
+# Install model-specific drivers only when required.

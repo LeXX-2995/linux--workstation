@@ -32,6 +32,8 @@
       tags: audio
     - role: desktop_apps
       tags: desktop_apps
+    - role: printing
+      tags: printing
     - role: fingerprint
       tags: fingerprint
     - role: cli
