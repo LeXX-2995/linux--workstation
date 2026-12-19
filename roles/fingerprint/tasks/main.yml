@@ -1,7 +1,58 @@
 ---
-# PAM integration is deferred until the reader is tested on the installed system.
-- name: Install fingerprint reader service
+- name: Preserve original PAM authentication configuration
+  ansible.builtin.copy:
+    src: /etc/pam.d/common-auth
+    dest: /root/common-auth.before-workstation-fingerprint
+    remote_src: true
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+
+- name: Install fingerprint service and PAM integration
   ansible.builtin.apt:
-    name: fprintd
+    name:
+      - fprintd
+      - libpam-fprintd
     state: present
     install_recommends: false
+
+- name: Check whether the fingerprint PAM profile is active
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -Eq
+      - '^[[:space:]]*auth[[:space:]].*pam_fprintd[.]so([[:space:]]|$)'
+      - /etc/pam.d/common-auth
+  register: fingerprint_pam_profile
+  changed_when: false
+  failed_when: fingerprint_pam_profile.rc not in [0, 1]
+  check_mode: false
+
+- name: Enable fingerprint authentication using the packaged PAM profile
+  ansible.builtin.command:
+    argv:
+      - pam-auth-update
+      - --enable
+      - fprintd
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  when: fingerprint_pam_profile.rc == 1
+
+- name: Verify fingerprint and password authentication modules remain active
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -Eq
+      - "^[[:space:]]*auth[[:space:]].*{{ item }}[.]so([[:space:]]|$)"
+      - /etc/pam.d/common-auth
+  loop:
+    - pam_fprintd
+    - pam_unix
+  changed_when: false
+  when: not ansible_check_mode
+
+# Fingerprint enrollment requires the user's physical presence.
+# Run fprintd-enroll and fprintd-verify as the desktop user after installation.
+# Verify sudo, PolicyKit, the KDE lock screen and SDDM on the target machine.
+# Never force regeneration of locally modified PAM configuration.
