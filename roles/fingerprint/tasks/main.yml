@@ -52,6 +52,20 @@
   changed_when: false
   when: not ansible_check_mode
 
+- name: Disable the unused KDE smart-card authentication method
+  ansible.builtin.copy:
+    dest: /etc/pam.d/kde-smartcard
+    owner: root
+    group: root
+    mode: '0644'
+    force: false
+    content: |
+      #%PAM-1.0
+      auth requisite pam_deny.so
+
+# Preserve any existing administrator-created smart-card override.
+# Do not replace KDE's password and fingerprint PAM service files.
+
 # Fingerprint enrollment requires the user's physical presence.
 # Run fprintd-enroll and fprintd-verify as the desktop user after installation.
 # Verify sudo, PolicyKit, the KDE lock screen and SDDM on the target machine.
