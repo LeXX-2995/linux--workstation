@@ -1,0 +1,62 @@
+---
+- name: Create APT keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install official Microsoft APT signing key
+  ansible.builtin.get_url:
+    url: https://packages.microsoft.com/keys/microsoft.asc
+    dest: /etc/apt/keyrings/workstation-microsoft.asc
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Add the official VS Code APT repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/workstation-vscode.sources
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      Types: deb
+      URIs: https://packages.microsoft.com/repos/code
+      Suites: stable
+      Components: main
+      Architectures: amd64
+      Signed-By: /etc/apt/keyrings/workstation-microsoft.asc
+
+- name: Avoid adding a duplicate VS Code repository during installation
+  ansible.builtin.debconf:
+    name: code
+    question: code/add-microsoft-repo
+    value: 'false'
+    vtype: boolean
+
+- name: Install stable Visual Studio Code
+  ansible.builtin.apt:
+    name: code
+    state: present
+    install_recommends: false
+    update_cache: true
+
+- name: Create JetBrains installation and launcher directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /opt/jetbrains
+    - /var/cache/workstation
+    - /usr/local/share/applications
+
+- name: Install approved standalone JetBrains IDEs
+  ansible.builtin.include_tasks: install_jetbrains.yml
+  loop: "{{ workstation_jetbrains_products }}"
+  loop_control:
+    loop_var: jetbrains_product
