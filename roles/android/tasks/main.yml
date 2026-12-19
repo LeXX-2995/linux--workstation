@@ -131,7 +131,7 @@
     - name: Apply the approved Zebra emulator hardware settings
       ansible.builtin.lineinfile:
         path: "{{ workstation_android_home }}/.android/avd/{{ workstation_android_avd_name }}.avd/config.ini"
-        regexp: "^{{ item.key | regex_escape }}[[:space:]]*="
+        regexp: '^{{ item.key | regex_escape }}\s*='
         line: "{{ item.key }}={{ item.value }}"
       loop: "{{ workstation_android_avd_settings | dict2items }}"
 
