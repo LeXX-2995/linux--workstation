@@ -1,2 +1,130 @@
-# linux--workstation
-Reproducible minimal Linux workstation configuration
+# Linux workstation
+
+Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET development.
+
+## Supported hardware
+
+- Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64).
+- Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
+- OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
+- Plasma Wayland with SDDM, NetworkManager, PipeWire, fingerprint authentication and the individually approved applications.
+
+This is a post-install configurator, **not** a disk partitioner, ISO builder or unattended OS installer. It does not erase drives, change Secure Boot, reboot automatically, or import secrets.
+
+## Clean installation
+
+1. Confirm the correct target disk in the Ubuntu Server installer. Existing data on the chosen disk is erased if you choose to use the entire disk. Keep any SSH/key backups outside that disk and accessible.
+2. Boot in UEFI mode, keep Secure Boot as it is, install the standard Ubuntu Server system. Use a regular sudo-capable user (e.g. `lexx`). Do not select optional featured server snaps. Arrange working internet access; Ethernet or USB tethering is useful if Wi-Fi is not available in the installer.
+3. Reboot, remove the installation USB and log in locally. This repository is private: restore your existing GitHub SSH credentials manually or use your normal authenticated GitHub checkout method.
+4. Install the minimal approved checkout tools if needed and clone the repository:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends git openssh-client ca-certificates
+git clone git@github.com:LeXX-2995/linux--workstation.git ~/linux--workstation
+cd ~/linux--workstation
+```
+
+For the GitHub SSH host key, follow GitHub's official verification process on first connection. Do not disable host-key checking or put access tokens in shell commands. A local copy of this repository can also be transferred from a USB drive if needed; no application data or keys should be included.
+
+## Recommended first deployment
+
+Install the base system first:
+
+```bash
+bash bootstrap.sh --base-only
+```
+
+The script uses sudo, installs only the approved bootstrap packages, invokes Ansible syntax validation, simulates the selected official Ubuntu package install without removals, then applies the roles. It logs to `/var/log/linux-workstation-bootstrap.log`.
+
+**After the base stage succeeds**, reboot manually:
+
+```bash
+sudo reboot
+```
+
+In Plasma, check network connectivity, the session type and the OEM kernel:
+
+```bash
+uname -r
+echo "$XDG_SESSION_TYPE"
+nmcli general status
+nmcli device status
+powerprofilesctl get
+```
+
+Plasma should report `wayland`. Verify Wi-Fi, sound and the login screen. The Generic kernel remains available in GRUB's advanced options.
+
+Install all approved developer and everyday applications from Konsole:
+
+```bash
+cd ~/linux--workstation
+bash bootstrap.sh --apps-only
+```
+
+Alternatively, `bash bootstrap.sh` applies **all** roles in one run; the two-stage approach is preferable for a first deployment because desktop access does not wait for SDK and IDE downloads.
+
+## Other deployment options
+
+```bash
+bash bootstrap.sh --syntax-check
+bash bootstrap.sh --list-tags
+bash bootstrap.sh --tags dotnet,android
+bash bootstrap.sh --tags ide
+bash bootstrap.sh --tags daily_apps
+bash bootstrap.sh --tags wireguard
+```
+
+When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook`. Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
+
+## First-login checks and remaining manual tasks
+
+- Fingerprint: run `fprintd-enroll`, then `fprintd-verify` as the desktop user. Test password fallback, sudo, PolicyKit, SDDM and screen lock. KWallet may still request a password after fingerprint-only login.
+- Check `dotnet --list-sdks`, `dotnet workload list`, `node --version` and `npm --version`. SDK 8.0.428 and 10.0.400 and MAUI workload set 10.0.405.2 are pinned.
+- The Android SDK and JDK live under `~/Android`. The AVD `Zebra_TC15` uses Android 11 / API 30, x86_64, 720×1600, 280 dpi, 4 GiB RAM and four vCPUs. Log out/in after KVM group changes before running `emulator -accel-check` or `emulator -avd Zebra_TC15`.
+- Sign in to GitHub, JetBrains, Chrome, ChatGPT, Claude, Telegram, Mailspring, Postman and other apps yourself. No account or application data is migrated.
+- Import the internal WireGuard configuration into NetworkManager manually. AmneziaVPN and E-IMZO Next are intentionally manual installations; no work GitLab URLs, keys or credentials are committed.
+- AnyDesk is installed for outgoing sessions under Wayland. Its incoming sessions require Xorg. No unattended remote-access credentials are configured.
+
+## Recovery
+
+If something fails, first keep the existing local console and inspect:
+
+```bash
+sudo tail -n 100 /var/log/linux-workstation-bootstrap.log
+```
+
+For a failed GUI login, switch to another VT (Ctrl+Alt+F3), log in with a password, and use:
+
+```bash
+sudo journalctl -b -u sddm --no-pager
+sudo systemctl set-default multi-user.target
+```
+
+The latter changes the next boot target only. After repairing the greeter, set the default back to `graphical.target`.
+
+If the new Netplan renderer prevents connectivity, use a **local console** and inspect the existing YAML. The role leaves the installer YAML untouched and does not apply the new renderer live. To roll back its drop-in, after verifying it is the managed file:
+
+```bash
+sudo mv /etc/netplan/99-workstation-network-manager.yaml /root/
+sudo netplan generate
+sudo netplan apply
+```
+
+Do not apply this rollback over a remote-only connection. If the OEM kernel fails, select the retained Generic kernel in GRUB.
+
+To disable fingerprint authentication if it causes problems:
+
+```bash
+sudo pam-auth-update --disable fprintd
+```
+
+The initial common-auth backup is at `/root/common-auth.before-workstation-fingerprint`. Use password/recovery access if sudo itself is affected.
+
+## Reproducibility and testing
+
+Ubuntu packages use the configured signed repositories and their currently available updates. The developer SDKs and selected upstream application releases are version-pinned; some vendor applications use their official stable/latest channel (Chrome, ChatGPT, Claude, AnyDesk, Telegram and Postman). Standalone installations are system-owned and need deliberate updates. The script never performs a full distribution upgrade, firmware update or automatic power tuning.
+
+Docker, KDE Connect, KDE PIM/Akonadi, a second office suite, Snap/Flatpak applications and Toolbox are not installed by these roles. Existing packages from the Ubuntu Server installer are not removed automatically.
+
+Static checks were performed on the source YAML and Bash. The Ansible syntax check and APT simulation run on the installed Ubuntu target before configuration. End-to-end installation, graphics, network, fingerprint and emulator validation still need a real EliteBook deployment.
