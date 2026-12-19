@@ -1,0 +1,150 @@
+---
+- name: Retain Ubuntu's generic kernel as a boot fallback
+  ansible.builtin.apt:
+    name: linux-generic
+    state: present
+    install_recommends: false
+
+- name: Stage NetworkManager configuration
+  ansible.builtin.import_tasks: network.yml
+
+- name: Read the current timezone
+  ansible.builtin.command:
+    argv: [timedatectl, show, --property=Timezone, --value]
+  register: workstation_timezone
+  changed_when: false
+  check_mode: false
+
+- name: Set the approved timezone
+  ansible.builtin.command:
+    argv: [timedatectl, set-timezone, Asia/Tashkent]
+  when: (workstation_timezone.stdout | trim) != 'Asia/Tashkent'
+
+- name: Set the login-screen and console keyboard defaults
+  ansible.builtin.lineinfile:
+    path: /etc/default/keyboard
+    regexp: "^{{ item.key }}="
+    line: '{{ item.key }}="{{ item.value }}"'
+    create: true
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  loop:
+    - { key: XKBLAYOUT, value: 'us,ru' }
+    - { key: XKBVARIANT, value: ',' }
+    - { key: XKBOPTIONS, value: 'grp:alt_shift_toggle' }
+
+- name: Ensure the KDE system defaults directory exists
+  ansible.builtin.file:
+    path: /etc/xdg
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Read approved KDE keyboard keys
+  ansible.builtin.command:
+    argv:
+      - kreadconfig6
+      - --file
+      - /etc/xdg/kxkbrc
+      - --group
+      - Layout
+      - --key
+      - "{{ item.key }}"
+  loop:
+    - { key: LayoutList, value: 'us,ru' }
+    - { key: VariantList, value: ',' }
+    - { key: Options, value: 'grp:alt_shift_toggle' }
+    - { key: ResetOldOptions, value: 'true' }
+    - { key: SwitchMode, value: Global }
+    - { key: Use, value: 'true' }
+  register: workstation_kde_keyboard
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Configure English and Russian with Alt+Shift for Plasma
+  ansible.builtin.command:
+    argv:
+      - kwriteconfig6
+      - --file
+      - /etc/xdg/kxkbrc
+      - --group
+      - Layout
+      - --key
+      - "{{ item.item.key }}"
+      - "{{ item.item.value }}"
+  loop: "{{ workstation_kde_keyboard.results | default([]) }}"
+  when:
+    - not ansible_check_mode
+    - (item.stdout | trim) != item.item.value
+
+- name: Ensure SDDM configuration directory exists
+  ansible.builtin.file:
+    path: /etc/sddm.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure the SDDM greeter using the installed KWin Wayland compositor
+  ansible.builtin.copy:
+    dest: /etc/sddm.conf.d/90-workstation.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    content: |
+      [General]
+      DisplayServer=wayland
+      GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+
+      [Wayland]
+      CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1
+
+      [Theme]
+      Current=breeze
+
+      [Users]
+      RememberLastSession=true
+      RememberLastUser=true
+
+- name: Check that Plasma provides a Wayland session
+  ansible.builtin.find:
+    paths: /usr/share/wayland-sessions
+    patterns: 'plasma*.desktop'
+    file_type: file
+  register: workstation_plasma_sessions
+  when: not ansible_check_mode
+
+- name: Require the Plasma Wayland session to be present
+  ansible.builtin.assert:
+    that: workstation_plasma_sessions.matched > 0
+  when: not ansible_check_mode
+
+- name: Enable SDDM for future boots
+  ansible.builtin.systemd_service:
+    name: sddm.service
+    enabled: true
+
+- name: Read the default systemd boot target
+  ansible.builtin.command:
+    argv: [systemctl, get-default]
+  register: workstation_boot_target
+  changed_when: false
+  check_mode: false
+
+- name: Enable graphical boots without changing the running target
+  ansible.builtin.command:
+    argv: [systemctl, set-default, graphical.target]
+  when: (workstation_boot_target.stdout | trim) != 'graphical.target'
+
+- name: Enable the approved power profile service
+  ansible.builtin.systemd_service:
+    name: power-profiles-daemon.service
+    enabled: true
+
+# Keep the existing Bash login shell. Secure Boot, shim, GRUB settings and
+# firmware updates are deliberately not modified. Both kernel metapackages remain.
+# No live restart of NetworkManager, SDDM or the workstation is performed.
