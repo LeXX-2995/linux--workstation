@@ -38,3 +38,5 @@
       tags: cli
     - role: dotnet
       tags: dotnet
+    - role: android
+      tags: android
