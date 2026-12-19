@@ -42,3 +42,5 @@
       tags: android
     - role: ide
       tags: ide
+    - role: nodejs
+      tags: nodejs
