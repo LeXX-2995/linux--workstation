@@ -1,0 +1,17 @@
+---
+- name: Install the approved networking and Bluetooth packages
+  ansible.builtin.apt:
+    name:
+      - network-manager
+      - plasma-nm
+      - wpasupplicant
+      - wireless-regdb
+      - bluez
+      - bluedevil
+      - iw
+      - rfkill
+    state: present
+    install_recommends: false
+
+# Migrate Netplan's renderer only after inspecting the installed network
+# configuration and testing a safe transition; preserve the existing connection.
