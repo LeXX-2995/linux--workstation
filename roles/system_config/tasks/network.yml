@@ -1,0 +1,55 @@
+---
+- name: Stage the NetworkManager renderer as a separate Netplan drop-in
+  ansible.builtin.copy:
+    dest: /etc/netplan/99-workstation-network-manager.yaml
+    owner: root
+    group: root
+    mode: '0600'
+    backup: true
+    content: |
+      network:
+        version: 2
+        renderer: NetworkManager
+  register: workstation_netplan_dropin
+
+- name: Validate Netplan configuration without applying it live
+  when: not ansible_check_mode
+  block:
+    - name: Generate Netplan backend configurations
+      ansible.builtin.command:
+        argv:
+          - netplan
+          - generate
+      changed_when: false
+  rescue:
+    - name: Restore the previous managed drop-in if it existed
+      ansible.builtin.copy:
+        src: "{{ workstation_netplan_dropin.backup_file }}"
+        dest: /etc/netplan/99-workstation-network-manager.yaml
+        remote_src: true
+        owner: root
+        group: root
+        mode: '0600'
+      when: workstation_netplan_dropin.backup_file is defined
+
+    - name: Remove a newly created invalid drop-in
+      ansible.builtin.file:
+        path: /etc/netplan/99-workstation-network-manager.yaml
+        state: absent
+      when:
+        - workstation_netplan_dropin.changed
+        - workstation_netplan_dropin.backup_file is not defined
+
+    - name: Stop after validation failure
+      ansible.builtin.fail:
+        msg: "Netplan generation failed. The current live network was not reapplied; inspect existing Netplan settings locally."
+
+- name: Enable NetworkManager for the next boot
+  ansible.builtin.systemd_service:
+    name: NetworkManager.service
+    enabled: true
+
+# Keep original YAML files, DHCP/static configuration and cloud-init untouched.
+# Do not stop systemd-networkd or apply Netplan while provisioning.
+# Explicit per-interface renderer overrides must be reviewed on the target.
+# Verify Ethernet/Wi-Fi, DNS and SSH after reboot before removing old settings.
