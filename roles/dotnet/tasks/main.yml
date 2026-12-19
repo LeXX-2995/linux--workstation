@@ -1,0 +1,124 @@
+---
+- name: Install approved .NET native dependencies
+  ansible.builtin.apt:
+    name:
+      - libicu78
+      - libssl3t64
+      - libgssapi-krb5-2
+      - libstdc++6
+      - zlib1g
+    state: present
+    install_recommends: false
+
+- name: Create system-wide .NET directory
+  ansible.builtin.file:
+    path: "{{ workstation_dotnet_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create private workstation .NET installation state directory
+  ansible.builtin.file:
+    path: /var/lib/workstation/dotnet
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Download official .NET installer
+  ansible.builtin.get_url:
+    url: https://dot.net/v1/dotnet-install.sh
+    dest: /var/lib/workstation/dotnet/dotnet-install.sh
+    owner: root
+    group: root
+    mode: '0700'
+    force: false
+
+- name: Install approved .NET SDK versions
+  ansible.builtin.command:
+    argv: "{{ ['/bin/bash', '/var/lib/workstation/dotnet/dotnet-install.sh', '--version', item, '--install-dir', workstation_dotnet_root, '--no-path'] + (['--skip-non-versioned-files'] if item != workstation_dotnet_sdk_versions[-1] else []) }}"
+
+    creates: "{{ workstation_dotnet_root }}/sdk/{{ item }}/dotnet.dll"
+  loop: "{{ workstation_dotnet_sdk_versions }}"
+  environment:
+    HOME: /root
+  # Use separate argument lists so the newest SDK can update the shared host.
+
+- name: Expose .NET on the system PATH
+  ansible.builtin.file:
+    src: "{{ workstation_dotnet_root }}/dotnet"
+    dest: /usr/local/bin/dotnet
+    state: link
+    owner: root
+    group: root
+
+- name: Set DOTNET_ROOT for login sessions
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^DOTNET_ROOT='
+    line: "DOTNET_ROOT={{ workstation_dotnet_root }}"
+    create: true
+    backup: true
+
+- name: Pin the SDK used for MAUI installation
+  ansible.builtin.copy:
+    dest: /var/lib/workstation/dotnet/global.json
+    content: "{{ {'sdk': {'version': workstation_dotnet_maui_sdk_version, 'rollForward': 'disable'}} | to_nice_json }}"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Configure MAUI Android for the system SDK
+  when: not ansible_check_mode
+  environment:
+    HOME: /root
+    DOTNET_ROOT: "{{ workstation_dotnet_root }}"
+    DOTNET_NOLOGO: 'true'
+  block:
+    - name: List installed workloads
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_dotnet_root }}/dotnet"
+          - workload
+          - list
+        chdir: /var/lib/workstation/dotnet
+      register: workstation_dotnet_workloads
+      changed_when: false
+
+    - name: Read the active workload set version
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_dotnet_root }}/dotnet"
+          - workload
+          - --version
+        chdir: /var/lib/workstation/dotnet
+      register: workstation_dotnet_workload_version
+      changed_when: false
+
+    - name: Install the pinned MAUI Android workload
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_dotnet_root }}/dotnet"
+          - workload
+          - install
+          - maui-android
+          - --version
+          - "{{ workstation_dotnet_maui_workload_version }}"
+        chdir: /var/lib/workstation/dotnet
+      when: >
+        'maui-android' not in workstation_dotnet_workloads.stdout or
+        (workstation_dotnet_workload_version.stdout | trim) != workstation_dotnet_maui_workload_version
+
+    - name: Verify both SDK versions are available
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_dotnet_root }}/dotnet"
+          - --list-sdks
+      register: workstation_dotnet_installed_sdks
+      changed_when: false
+
+    - name: Check the requested SDK versions
+      ansible.builtin.assert:
+        that: item in workstation_dotnet_installed_sdks.stdout
+      loop: "{{ workstation_dotnet_sdk_versions }}"
