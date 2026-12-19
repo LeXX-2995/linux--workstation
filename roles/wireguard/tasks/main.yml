@@ -1,0 +1,11 @@
+---
+- name: Install WireGuard command-line tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    install_recommends: false
+
+# No VPN configuration, private keys or endpoints are stored in this repository.
+# Import the user's internal VPN configuration after installation.
+# No wg-quick interface is enabled automatically.
+# AmneziaVPN is configured separately by the user later.
