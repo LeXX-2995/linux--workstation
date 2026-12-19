@@ -1,0 +1,22 @@
+---
+- name: Configure the Ubuntu workstation
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    workstation_profile: elitebook
+    ansible_python_interpreter: /usr/bin/python3
+  vars_files:
+    - "profiles/{{ workstation_profile }}.yml"
+  pre_tasks:
+    - name: Check supported operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '26.04'
+        fail_msg: This configuration requires Ubuntu 26.04 LTS.
+      tags: always
+  roles:
+    - role: kernel
+      tags: kernel
