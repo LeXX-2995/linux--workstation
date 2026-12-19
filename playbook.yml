@@ -22,3 +22,5 @@
       tags: kernel
     - role: graphics
       tags: graphics
+    - role: plasma
+      tags: plasma
