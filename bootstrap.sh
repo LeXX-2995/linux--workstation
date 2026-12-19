@@ -74,6 +74,7 @@ umask 077
 log=/var/log/linux-workstation-bootstrap.log
 touch "$log"
 chmod 600 "$log"
+umask 022
 exec > >(tee -a "$log") 2>&1
 trap 'printf "\nDeployment stopped. See %s (line %s). No automatic reboot.\n" "$log" "$LINENO" >&2' ERR
 
