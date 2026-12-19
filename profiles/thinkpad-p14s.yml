@@ -1,0 +1,22 @@
+---
+# Lenovo ThinkPad P14s Gen 6 AMD — Ryzen AI 9 HX PRO 370 / Radeon 890M.
+# Start with the same current Ubuntu OEM kernel family; system_config retains
+# linux-generic as a boot fallback. Validate on the actual ThinkPad before
+# treating this profile as production-tested.
+workstation_kernel_packages:
+  - linux-oem-7.3
+  - linux-firmware
+  - amd64-microcode
+  - fwupd
+
+# Ubuntu 26.04 integrates Mesa VA-API drivers in mesa-libgallium.
+workstation_graphics_extra_packages:
+  - mesa-libgallium
+
+# AMD uses the kernel's AMD P-State driver with power-profiles-daemon.
+# Do not add Intel thermald, CPU flags or automatic power tuning.
+workstation_power_extra_packages: []
+
+# Keep SOF firmware available for AMD ACP audio configurations.
+workstation_audio_extra_packages:
+  - firmware-sof-signed

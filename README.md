@@ -4,7 +4,8 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 
 ## Supported hardware
 
-- Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64).
+- Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64; base and MAUI debugging validated on a real workstation).
+- Profile `thinkpad-p14s`: Lenovo ThinkPad P14s Gen 6 AMD (Ryzen AI 9 HX PRO 370 / Radeon 890M, amd64; pending real-hardware validation). Both profiles use the current Ubuntu OEM kernel family with a Generic fallback. The ThinkPad uses AMD microcode and Mesa graphics without Intel media drivers or thermald.
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
 - Plasma Wayland with SDDM, NetworkManager, PipeWire, KWallet, fingerprint authentication, printing and scanning, and the individually approved applications.
@@ -80,7 +81,17 @@ bash bootstrap.sh --tags wallet
 bash bootstrap.sh --tags deb_installer
 ```
 
-When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook`. Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
+When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook` (the default) or `--profile thinkpad-p14s`. On the ThinkPad pass the profile explicitly for every invocation:
+
+```bash
+bash bootstrap.sh --profile thinkpad-p14s --base-only
+# Reboot manually and verify hardware before installing applications.
+bash bootstrap.sh --profile thinkpad-p14s --apps-only
+```
+
+Before relying on the ThinkPad profile, validate AMD graphics and video acceleration, Wi-Fi/Bluetooth, audio, fingerprint/password login, suspend and battery drain, and the USB-C dock/external display. No kernel parameters, NPU software or hardware-specific power tuning are applied.
+
+Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
 
 ## First-login checks and remaining manual tasks
 
@@ -88,7 +99,8 @@ When necessary, choose the target user explicitly with `--user lexx` and hardwar
 - KWallet: log out and back in after installing the wallet role, then let Plasma create or unlock the encrypted wallet. Use the login password if automatic unlocking is desired; fingerprint-only login may require manual wallet unlock. Do not use an empty wallet password.
 - Fingerprint: run `fprintd-enroll`, then `fprintd-verify` as the desktop user. Test password fallback, sudo, PolicyKit, SDDM and screen lock. KWallet may still request a password after fingerprint-only login.
 - Check `dotnet --list-sdks`, `dotnet workload list`, `node --version` and `npm --version`. SDK 8.0.428 and 10.0.400 and MAUI workload set 10.0.405.2 are pinned.
-- The Android SDK lives at `~/Android/Sdk` and remains user-owned. OpenJDK 17 is installed system-wide from Ubuntu's `openjdk-17-jdk-headless` package at `/usr/lib/jvm/java-17-openjdk-amd64` and receives updates through APT. The legacy `~/Android/jdk` path is a compatibility symlink; migration preserves the old JDK as `~/Android/jdk.before-system`. Close IDEs and the emulator before re-running `bash bootstrap.sh --tags android` to migrate, then log out and back in to refresh the session environment. The AVD `Zebra_TC15` uses Android 11 / API 30, x86_64, 720×1600, 280 dpi, 4 GiB RAM, four vCPUs and physical keyboard input (`hw.keyboard=yes`). Log out/in after KVM group changes before running `emulator -accel-check` or `emulator -avd Zebra_TC15`.
+- The Android SDK lives at `~/Android/Sdk` and remains user-owned. OpenJDK 17 is installed system-wide from Ubuntu's `openjdk-17-jdk-headless` package at `/usr/lib/jvm/java-17-openjdk-amd64` and receives updates through APT. The legacy `~/Android/jdk` path is a compatibility symlink; migration preserves the old JDK as `~/Android/jdk.before-system`. Close IDEs and the emulator before re-running `bash bootstrap.sh --tags android` to migrate, then log out and back in to refresh the session environment. Command-line tools 19.0 and 24.0 are installed for compatibility with the MAUI extension; 24.0 is selected for the shell and AVD setup. VS Code's automatic Android setup may add `MAUI_Emulator_API_36`; if unwanted, stop it and manually remove that AVD and its API 36 system image, not the API 36 compilation platform. The role never deletes user AVDs. The AVD `Zebra_TC15` uses Android 11 / API 30, x86_64, 720×1600, 280 dpi, 4 GiB RAM, four vCPUs and physical keyboard input (`hw.keyboard=yes`). Log out/in after KVM group changes before running `emulator -accel-check` or `emulator -avd Zebra_TC15`.
+- VS Code installs Microsoft's MAUI extension and its dependencies for the desktop user. BuildX is disabled (`dotnet.build.useBuildX: false`) to avoid the observed stalled or misleading build task; ordinary .NET builds remain enabled. Existing JSONC settings are preserved, with a backup if changed. Close VS Code before applying the IDE role. For a MAUI project that does not automatically expose Android debugging, select Zebra in `.NET MAUI: Pick Android Device`, and add a project-local `.vscode/launch.json` configuration with `"type": "maui"` and `"request": "launch"`; do not use the generic CoreCLR launcher. Project files are not modified by this role.
 - Rider and DataGrip are installed per user in `~/.local/opt/jetbrains/` with launchers in `~/.local/bin/` and the KDE application menu. They can use their built-in updater without sudo. After migrating from an earlier system-wide installation, close both IDEs and run `bash bootstrap.sh --tags ide`; the role copies the existing pinned installations and leaves the old `/opt/jetbrains` application directories intact for recovery. Log out/in if `~/.local/bin` was newly created and is not yet in PATH. IDE settings remain in their existing user configuration directories.
 - Sign in to GitHub, JetBrains, Chrome, ChatGPT, Claude, Telegram, Mailspring, Postman and other apps yourself. No account or application data is migrated.
 - Import the internal WireGuard configuration into NetworkManager manually. AmneziaVPN and E-IMZO Next are intentionally manual installations; no work GitLab URLs, keys or credentials are committed.
@@ -137,4 +149,4 @@ Ubuntu packages use the configured signed repositories and their currently avail
 
 Docker, KDE Connect, KDE PIM/Akonadi, a second office suite, Snap/Flatpak applications and Toolbox are not installed by these roles. Existing packages from the Ubuntu Server installer are not removed automatically.
 
-Static checks were performed on the source YAML and Bash. The Ansible syntax check and APT simulation run on the installed Ubuntu target before configuration. End-to-end installation, graphics, network, fingerprint and emulator validation still need a real EliteBook deployment.
+Static checks were performed on the source YAML and Bash. The Ansible syntax check and APT simulation run on the installed Ubuntu target before configuration. The EliteBook has completed the base deployment and MAUI debugging in Rider and VS Code. The newest role revisions, sleep/energy and peripheral checks, plus the full ThinkPad deployment still require target-hardware validation.

@@ -133,20 +133,33 @@
       ansible.builtin.assert:
         that: workstation_android_sdkmanagers.matched > 0
 
-    - name: Select the installed SDK command-line tools directory
+    - name: Select a bootstrap SDK manager
       ansible.builtin.set_fact:
         workstation_android_cmdline_bin: "{{ (workstation_android_sdkmanagers.files | map(attribute='path') | sort | last) | dirname }}"
 
-    - name: Install Google emulator and Android 11 test image
+    - name: Install approved command-line tools, Google emulator and Android 11 image
       ansible.builtin.command:
         argv:
           - "{{ workstation_android_cmdline_bin }}/sdkmanager"
           - "--sdk_root={{ workstation_android_sdk }}"
           - --install
+          - "cmdline-tools;19.0"
+          - "cmdline-tools;24.0"
           - emulator
           - platform-tools
           - "{{ workstation_android_system_image }}"
-        stdin: "y\ny\ny\ny\n"
+        stdin: "y\ny\ny\ny\ny\ny\n"
+
+    - name: Select the validated command-line tools version
+      ansible.builtin.set_fact:
+        workstation_android_cmdline_bin: "{{ workstation_android_sdk }}/cmdline-tools/24.0/bin"
+
+    - name: Verify the selected SDK manager
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_cmdline_bin }}/sdkmanager"
+          - --version
+      changed_when: false
 
     - name: Create the single Zebra test AVD
       ansible.builtin.command:
