@@ -20,3 +20,5 @@
   roles:
     - role: kernel
       tags: kernel
+    - role: graphics
+      tags: graphics
