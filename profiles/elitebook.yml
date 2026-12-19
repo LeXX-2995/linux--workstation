@@ -8,3 +8,6 @@ workstation_kernel_packages:
 
 workstation_graphics_extra_packages:
   - intel-media-va-driver
+
+workstation_power_extra_packages:
+  - thermald
