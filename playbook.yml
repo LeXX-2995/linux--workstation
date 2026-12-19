@@ -36,3 +36,5 @@
       tags: fingerprint
     - role: cli
       tags: cli
+    - role: dotnet
+      tags: dotnet
