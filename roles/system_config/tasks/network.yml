@@ -49,6 +49,32 @@
     name: NetworkManager.service
     enabled: true
 
+- name: Check for generated or locally configured networkd interfaces
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - |
+        from pathlib import Path
+        import sys
+        roots = ("/etc/systemd/network", "/run/systemd/network", "/usr/local/lib/systemd/network")
+        sys.exit(1 if any(p for root in roots for p in Path(root).glob("*.network")) else 0)
+  register: workstation_networkd_config
+  changed_when: false
+  failed_when: workstation_networkd_config.rc not in [0, 1]
+  when: not ansible_check_mode
+
+- name: Disable unused networkd boot wait after staging NetworkManager
+  ansible.builtin.systemd_service:
+    name: systemd-networkd-wait-online.service
+    enabled: false
+  when:
+    - not ansible_check_mode
+    - workstation_networkd_config.rc == 0
+
+# Leave NetworkManager-wait-online enabled and do not stop networkd live.
+# If local or Netplan-generated .network files exist, preserve networkd wait-online.
+
 # Keep original YAML files, DHCP/static configuration and cloud-init untouched.
 # Do not stop systemd-networkd or apply Netplan while provisioning.
 # Explicit per-interface renderer overrides must be reviewed on the target.

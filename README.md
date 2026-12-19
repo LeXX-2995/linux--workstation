@@ -53,6 +53,8 @@ nmcli device status
 powerprofilesctl get
 ```
 
+On the EliteBook, the base stage also disables the obsolete systemd-networkd boot wait if no local or Netplan-generated networkd interface configuration remains. It leaves NetworkManager's wait-online service and the running network untouched.
+
 Plasma should report `wayland`. Verify Wi-Fi, sound and the login screen. The Generic kernel remains available in GRUB's advanced options.
 
 Install all approved developer and everyday applications from Konsole:
@@ -111,6 +113,7 @@ If the new Netplan renderer prevents connectivity, use a **local console** and i
 
 ```bash
 sudo mv /etc/netplan/99-workstation-network-manager.yaml /root/
+sudo systemctl enable systemd-networkd-wait-online.service
 sudo netplan generate
 sudo netplan apply
 ```
