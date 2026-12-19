@@ -1,0 +1,7 @@
+---
+workstation_dotnet_root: /usr/share/dotnet
+workstation_dotnet_sdk_versions:
+  - '8.0.428'
+  - '10.0.400'
+workstation_dotnet_maui_sdk_version: '10.0.400'
+workstation_dotnet_maui_workload_version: '10.0.405.2'
