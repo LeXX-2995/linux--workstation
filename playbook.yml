@@ -30,3 +30,5 @@
       tags: power
     - role: audio
       tags: audio
+    - role: desktop_apps
+      tags: desktop_apps
