@@ -34,3 +34,5 @@
       tags: desktop_apps
     - role: fingerprint
       tags: fingerprint
+    - role: cli
+      tags: cli
