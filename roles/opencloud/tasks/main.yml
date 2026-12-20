@@ -50,3 +50,168 @@
       Icon=folder-sync
       Terminal=false
       Categories=Network;FileTransfer;
+
+# OpenCloud publishes source-only Dolphin integrations. Build against the
+# installed Ubuntu Qt/KF6 libraries, not another distribution's binary ABI.
+- name: Install approved Dolphin integration build dependencies
+  ansible.builtin.apt:
+    name:
+      - build-essential
+      - cmake
+      - extra-cmake-modules
+      - qt6-base-dev
+      - libkf6coreaddons-dev
+      - libkf6kio-dev
+      - libkf6bookmarks-dev
+    state: present
+    install_recommends: false
+
+- name: Inspect installed Dolphin integration files and revision marker
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/overlayicon/openclouddolphinoverlayplugin.so
+    - /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kfileitemaction/openclouddolphinactionplugin.so
+    - /usr/lib/x86_64-linux-gnu/libopenclouddolphinpluginhelper.so
+    - /usr/share/icons/hicolor/32x32/apps/OpenCloud_ok.png
+    - /opt/workstation-apps/opencloud/dolphin-11dd1f7647f4-resources-620273f3591f.installed
+  register: opencloud_dolphin_installed
+  when: not ansible_check_mode
+
+- name: Build and install the pinned upstream Dolphin integration
+  when:
+    - not ansible_check_mode
+    - opencloud_dolphin_installed.results | selectattr('stat.exists', 'equalto', false) | list | length > 0
+  block:
+    - name: Allocate a private temporary source and build directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: workstation-opencloud-dolphin-
+      register: opencloud_dolphin_build
+
+    - name: Fetch exact upstream source revisions
+      ansible.builtin.git:
+        repo: "{{ item.repo }}"
+        dest: "{{ opencloud_dolphin_build.path }}/{{ item.id }}"
+        version: "{{ item.revision }}"
+      loop:
+        - id: resources
+          repo: https://github.com/opencloud-eu/desktop-shell-integration-resources.git
+          revision: '620273f3591f0039e96ce37fc9126bff8f776cf9'
+        - id: dolphin
+          repo: https://github.com/opencloud-eu/desktop-shell-integration-dolphin.git
+          revision: '11dd1f7647f456460a232ec3c71ffc3c097d9467'
+
+    - name: Configure the official icon resources
+      ansible.builtin.command:
+        argv:
+          - cmake
+          - -S
+          - "{{ opencloud_dolphin_build.path }}/resources"
+          - -B
+          - "{{ opencloud_dolphin_build.path }}/resources-build"
+          - -DCMAKE_INSTALL_PREFIX=/usr
+          - -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu
+          - -DCMAKE_INSTALL_DATADIR=share
+          - -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build the official icon resources
+      ansible.builtin.command:
+        argv:
+          - cmake
+          - --build
+          - "{{ opencloud_dolphin_build.path }}/resources-build"
+          - --parallel
+          - '4'
+
+    - name: Install the official icon resources
+      ansible.builtin.command:
+        argv:
+          - cmake
+          - --install
+          - "{{ opencloud_dolphin_build.path }}/resources-build"
+
+    - name: Configure the Dolphin plugins for the Ubuntu Qt6 plugin directories
+      ansible.builtin.command:
+        argv:
+          - cmake
+          - -S
+          - "{{ opencloud_dolphin_build.path }}/dolphin"
+          - -B
+          - "{{ opencloud_dolphin_build.path }}/dolphin-build"
+          - -DCMAKE_BUILD_TYPE=Release
+          - -DCMAKE_INSTALL_PREFIX=/usr
+          - -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu
+          - -DKDE_INSTALL_LIBDIR=lib/x86_64-linux-gnu
+          - -DKDE_INSTALL_QTPLUGINDIR=lib/x86_64-linux-gnu/qt6/plugins
+          - -DOpenCloudShellResources_DIR=/usr/lib/x86_64-linux-gnu/cmake/OpenCloudShellResources
+          - -DBUILD_TESTING=OFF
+
+    - name: Build the Dolphin plugins
+      ansible.builtin.command:
+        argv:
+          - cmake
+          - --build
+          - "{{ opencloud_dolphin_build.path }}/dolphin-build"
+          - --parallel
+          - '4'
+
+    - name: Install the Dolphin plugins and shared helper
+      ansible.builtin.command:
+        argv:
+          - cmake
+          - --install
+          - "{{ opencloud_dolphin_build.path }}/dolphin-build"
+
+    - name: Save install manifests for future maintenance and removal
+      ansible.builtin.copy:
+        src: "{{ opencloud_dolphin_build.path }}/{{ item }}-build/install_manifest.txt"
+        remote_src: true
+        dest: "/opt/workstation-apps/opencloud/{{ item }}-install-manifest.txt"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - resources
+        - dolphin
+
+    - name: Refresh the shared library cache
+      ansible.builtin.command: ldconfig
+
+    - name: Verify Dolphin plugin linkage
+      ansible.builtin.command:
+        argv:
+          - ldd
+          - "{{ item }}"
+      loop:
+        - /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/overlayicon/openclouddolphinoverlayplugin.so
+        - /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kfileitemaction/openclouddolphinactionplugin.so
+      register: opencloud_dolphin_linkage
+      changed_when: false
+      failed_when: opencloud_dolphin_linkage.rc != 0 or 'not found' in opencloud_dolphin_linkage.stdout
+
+    - name: Verify installed OpenCloud sync icon
+      ansible.builtin.stat:
+        path: /usr/share/icons/hicolor/32x32/apps/OpenCloud_ok.png
+      register: opencloud_sync_icon
+
+    - name: Require installed sync icon before recording success
+      ansible.builtin.assert:
+        that:
+          - opencloud_sync_icon.stat.exists
+
+    - name: Record the successfully installed source revisions
+      ansible.builtin.copy:
+        dest: /opt/workstation-apps/opencloud/dolphin-11dd1f7647f4-resources-620273f3591f.installed
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          dolphin=11dd1f7647f456460a232ec3c71ffc3c097d9467
+          resources=620273f3591f0039e96ce37fc9126bff8f776cf9
+  always:
+    - name: Remove temporary source and build files
+      ansible.builtin.file:
+        path: "{{ opencloud_dolphin_build.path }}"
+        state: absent
+      when: opencloud_dolphin_build is defined and opencloud_dolphin_build.path is defined
