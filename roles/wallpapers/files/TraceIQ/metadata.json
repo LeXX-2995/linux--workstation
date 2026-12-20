@@ -1,0 +1,13 @@
+{
+  "KPlugin": {
+    "Id": "TraceIQ",
+    "Name": "TraceIQ",
+    "Description": "TraceIQ and TraceIQ Devices \u2014 light and dark wallpapers",
+    "Authors": [
+      {
+        "Name": "TraceIQ"
+      }
+    ]
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

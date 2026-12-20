@@ -24,6 +24,8 @@
       tags: graphics
     - role: plasma
       tags: plasma
+    - role: wallpapers
+      tags: wallpapers
     - role: networking
       tags: networking
     - role: power

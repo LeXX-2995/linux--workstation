@@ -76,6 +76,7 @@ bash bootstrap.sh --tags dotnet,android
 bash bootstrap.sh --tags ide
 bash bootstrap.sh --tags daily_apps
 bash bootstrap.sh --tags opencloud
+bash bootstrap.sh --tags wallpapers
 bash bootstrap.sh --tags wireguard
 bash bootstrap.sh --tags printing
 bash bootstrap.sh --tags wallet
@@ -95,6 +96,8 @@ Before relying on the ThinkPad profile, validate AMD graphics and video accelera
 Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
 
 ## First-login checks and remaining manual tasks
+
+- Wallpapers: the base stage installs the native TraceIQ Plasma wallpaper package into `/usr/share/wallpapers/TraceIQ/`. Original light and dark PNGs are included at 3840×2400 (16:10) and 3840×2160 (16:9). Select TraceIQ in Plasma's wallpaper settings on each display and choose the light/dark mode there. Plasma selects an appropriate image for the screen. No additional packages, services or user configuration changes are needed. TraceIQ logos remain the property of their respective owners.
 
 - Local DEB files: Dolphin opens the approved terminal installer in Konsole, which runs sudo and APT with normal confirmation. Only install packages from trusted sources. The role does not install GDebi, PackageKit or Discover.
 - KWallet: log out and back in after installing the wallet role, then let Plasma create or unlock the encrypted wallet. Use the login password if automatic unlocking is desired; fingerprint-only login may require manual wallet unlock. Do not use an empty wallet password.

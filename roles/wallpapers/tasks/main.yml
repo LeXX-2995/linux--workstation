@@ -1,0 +1,27 @@
+---
+- name: Ensure the TraceIQ wallpaper package directories exist
+  ansible.builtin.file:
+    path: "/usr/share/wallpapers/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - TraceIQ
+    - TraceIQ/contents
+    - TraceIQ/contents/images
+    - TraceIQ/contents/images_dark
+
+- name: Install the native TraceIQ Plasma wallpaper package
+  ansible.builtin.copy:
+    src: "TraceIQ/{{ item }}"
+    dest: "/usr/share/wallpapers/TraceIQ/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - metadata.json
+    - contents/images/3840x2160.png
+    - contents/images/3840x2400.png
+    - contents/images_dark/3840x2160.png
+    - contents/images_dark/3840x2400.png
