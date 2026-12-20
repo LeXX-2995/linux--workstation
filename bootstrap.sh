@@ -9,7 +9,7 @@ workstation_user=""
 tags=""
 mode=apply
 base_tags=kernel,graphics,plasma,networking,power,audio,desktop_apps,deb_installer,printing,wallet,fingerprint,cli,system_config,wireguard
-apps_tags=dotnet,android,ide,nodejs,anydesk,daily_apps
+apps_tags=dotnet,android,ide,nodejs,anydesk,daily_apps,opencloud
 
 usage() {
     cat <<'EOF'

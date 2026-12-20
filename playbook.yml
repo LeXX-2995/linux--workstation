@@ -56,5 +56,7 @@
       tags: anydesk
     - role: daily_apps
       tags: daily_apps
+    - role: opencloud
+      tags: opencloud
     - role: wireguard
       tags: wireguard

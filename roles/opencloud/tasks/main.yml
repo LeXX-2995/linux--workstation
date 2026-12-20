@@ -1,0 +1,52 @@
+---
+- name: Install the AppImage FUSE compatibility library
+  ansible.builtin.apt:
+    name: libfuse2t64
+    state: present
+    install_recommends: false
+
+- name: Create OpenCloud application directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /opt/workstation-apps/opencloud
+    - /usr/local/bin
+    - /usr/local/share/applications
+
+- name: Download and verify the pinned official OpenCloud Desktop AppImage
+  ansible.builtin.get_url:
+    url: https://github.com/opencloud-eu/desktop/releases/download/v5.0.0/OpenCloud_Desktop-v5.0.0-linux-gcc-x86_64.AppImage
+    checksum: sha256:efc24a888e2364a50365da402ec68c8fb46f77b7db07b39c577d940d7a814df8
+    dest: /opt/workstation-apps/opencloud/OpenCloud-5.0.0.AppImage
+    owner: root
+    group: root
+    mode: '0755'
+    timeout: 120
+  when: not ansible_check_mode
+
+- name: Expose OpenCloud Desktop in PATH
+  ansible.builtin.file:
+    src: /opt/workstation-apps/opencloud/OpenCloud-5.0.0.AppImage
+    dest: /usr/local/bin/opencloud
+    state: link
+  when: not ansible_check_mode
+
+- name: Add OpenCloud Desktop to the application menu
+  ansible.builtin.copy:
+    dest: /usr/local/share/applications/workstation-opencloud.desktop
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=OpenCloud Desktop
+      Comment=Synchronize files with OpenCloud
+      Exec=/usr/local/bin/opencloud
+      Icon=folder-sync
+      Terminal=false
+      Categories=Network;FileTransfer;
