@@ -53,6 +53,15 @@
     workstation_jetbrains_home: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}"
     workstation_jetbrains_root: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}/.local/opt/jetbrains"
 
+- name: Configure VS Code to use native KDE Wallet
+  become: true
+  become_user: "{{ workstation_android_user }}"
+  ansible.builtin.script:
+    cmd: configure_vscode_wallet.py {{ (workstation_jetbrains_home ~ '/.vscode/argv.json') | quote }}
+    executable: /usr/bin/python3
+  register: workstation_vscode_wallet
+  changed_when: workstation_vscode_wallet.stdout | trim == 'changed'
+
 - name: Create user-owned IDE and launcher directories
   become: true
   become_user: "{{ workstation_android_user }}"
