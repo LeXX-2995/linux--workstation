@@ -25,3 +25,6 @@ workstation_networking_extra_packages:
 # Expose the convertible's orientation sensor to the desktop.
 workstation_plasma_extra_packages:
   - iio-sensor-proxy
+
+# Keep Android SDK and MAUI development tools, without an emulator or KVM setup.
+workstation_android_emulator_enabled: false

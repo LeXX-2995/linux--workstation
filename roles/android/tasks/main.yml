@@ -51,12 +51,14 @@
       export JAVA_HOME="${JAVA_HOME:-{{ workstation_android_jdk }}}"
 
 - name: Ensure KVM device access group exists
+  when: workstation_android_emulator_enabled | bool
   ansible.builtin.group:
     name: kvm
     system: true
     state: present
 
 - name: Grant the workstation user KVM access
+  when: workstation_android_emulator_enabled | bool
   ansible.builtin.user:
     name: "{{ workstation_android_user }}"
     groups: kvm
@@ -138,6 +140,7 @@
         workstation_android_cmdline_bin: "{{ (workstation_android_sdkmanagers.files | map(attribute='path') | sort | last) | dirname }}"
 
     - name: Install approved command-line tools, Google emulator and Android 11 image
+      when: workstation_android_emulator_enabled | bool
       ansible.builtin.command:
         argv:
           - "{{ workstation_android_cmdline_bin }}/sdkmanager"
@@ -148,6 +151,18 @@
           - emulator
           - platform-tools
           - "{{ workstation_android_system_image }}"
+        stdin: "y\ny\ny\ny\ny\ny\n"
+
+    - name: Install approved command-line and platform tools
+      when: not (workstation_android_emulator_enabled | bool)
+      ansible.builtin.command:
+        argv:
+          - "{{ workstation_android_cmdline_bin }}/sdkmanager"
+          - "--sdk_root={{ workstation_android_sdk }}"
+          - --install
+          - "cmdline-tools;19.0"
+          - "cmdline-tools;24.0"
+          - platform-tools
         stdin: "y\ny\ny\ny\ny\ny\n"
 
     - name: Select the validated command-line tools version
@@ -162,6 +177,7 @@
       changed_when: false
 
     - name: Create the single Zebra test AVD
+      when: workstation_android_emulator_enabled | bool
       ansible.builtin.command:
         argv:
           - "{{ workstation_android_cmdline_bin }}/avdmanager"
@@ -175,6 +191,7 @@
         creates: "{{ workstation_android_home }}/.android/avd/{{ workstation_android_avd_name }}.ini"
 
     - name: Apply the approved Zebra emulator hardware settings
+      when: workstation_android_emulator_enabled | bool
       ansible.builtin.lineinfile:
         path: "{{ workstation_android_home }}/.android/avd/{{ workstation_android_avd_name }}.avd/config.ini"
         regexp: '^{{ item.key | regex_escape }}\s*='
@@ -233,7 +250,7 @@
           export ANDROID_HOME="{{ workstation_android_sdk }}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           export JAVA_HOME="{{ workstation_android_jdk }}"
-          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:{{ workstation_android_cmdline_bin }}:$PATH"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:{{ '$ANDROID_HOME/emulator:' if workstation_android_emulator_enabled | bool else '' }}{{ workstation_android_cmdline_bin }}:$PATH"
 
     - name: Load the same Android environment in shell login sessions
       ansible.builtin.blockinfile:
@@ -260,6 +277,7 @@
       changed_when: false
 
     - name: Verify the configured emulator exists
+      when: workstation_android_emulator_enabled | bool
       ansible.builtin.command:
         argv:
           - "{{ workstation_android_sdk }}/emulator/emulator"
@@ -268,6 +286,7 @@
       changed_when: false
 
     - name: Check the Zebra emulator is registered
+      when: workstation_android_emulator_enabled | bool
       ansible.builtin.assert:
         that: workstation_android_avd_name in workstation_android_avds.stdout_lines
 
