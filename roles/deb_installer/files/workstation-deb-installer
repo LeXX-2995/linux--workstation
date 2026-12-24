@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run as the desktop user; only APT needs elevated privileges.
+if [[ $# -ne 1 || "$1" != /* || ! -f "$1" ]]; then
+    printf 'Expected one existing local package file.\n' >&2
+    status=2
+else
+    /usr/bin/sudo /usr/bin/apt install -- "$1"
+    status=$?
+fi
+
+if (( status != 0 )); then
+    printf '\nPackage installation failed (exit code %d). Press Enter to close.\n' "$status" >&2
+    read -r || true
+fi
+exit "$status"

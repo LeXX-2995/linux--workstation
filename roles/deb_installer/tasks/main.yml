@@ -7,6 +7,22 @@
     group: root
     mode: '0755'
 
+- name: Ensure the local executable directory exists
+  ansible.builtin.file:
+    path: /usr/local/bin
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the local package installation wrapper
+  ansible.builtin.copy:
+    src: workstation-deb-installer
+    dest: /usr/local/bin/workstation-deb-installer
+    owner: root
+    group: root
+    mode: '0755'
+
 - name: Install the local Debian package handler
   ansible.builtin.copy:
     dest: /usr/local/share/applications/workstation-deb-installer.desktop
@@ -19,7 +35,7 @@
       Name=Install Debian package
       Name[ru]=Установить DEB-пакет
       Comment=Open Konsole and install a local package with APT
-      Exec=/usr/bin/konsole --hold -e /usr/bin/sudo /usr/bin/apt install -- %f
+      Exec=/usr/bin/konsole -e /usr/local/bin/workstation-deb-installer %f
       Icon=application-vnd.debian.binary-package
       Terminal=false
       NoDisplay=true
