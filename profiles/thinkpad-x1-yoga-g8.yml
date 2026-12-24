@@ -1,0 +1,27 @@
+---
+# Lenovo ThinkPad X1 Yoga Gen 8 — Intel Core i7-1365U / Iris Xe.
+# 14-inch touch convertible, 32 GB RAM, 512 GB SSD, LTE WWAN.
+# Validate tablet mode, suspend and the actual modem on target hardware.
+workstation_kernel_packages:
+  - linux-oem-7.3
+  - linux-firmware
+  - intel-microcode
+  - fwupd
+
+workstation_graphics_extra_packages:
+  - intel-media-va-driver
+
+workstation_power_extra_packages:
+  - thermald
+
+workstation_audio_extra_packages:
+  - firmware-sof-signed
+
+# NetworkManager uses ModemManager for supported WWAN modems.
+# Do not enable any FCC unlock scripts or configure APN/PIN automatically.
+workstation_networking_extra_packages:
+  - modemmanager
+
+# Expose the convertible's orientation sensor to the desktop.
+workstation_plasma_extra_packages:
+  - iio-sensor-proxy

@@ -5,7 +5,8 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 ## Supported hardware
 
 - Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64; base and MAUI debugging validated on a real workstation).
-- Profile `thinkpad-p14s`: Lenovo ThinkPad P14s Gen 6 AMD (Ryzen AI 9 HX PRO 370 / Radeon 890M, amd64; pending real-hardware validation). Both profiles use the current Ubuntu OEM kernel family with a Generic fallback. The ThinkPad uses AMD microcode and Mesa graphics without Intel media drivers or thermald.
+- Profile `thinkpad-p14s`: Lenovo ThinkPad P14s Gen 6 AMD (Ryzen AI 9 HX PRO 370 / Radeon 890M, amd64; pending real-hardware validation). All profiles use the current Ubuntu OEM kernel family with a Generic fallback. The P14s uses AMD microcode and Mesa graphics without Intel media drivers or thermald.
+- Profile `thinkpad-x1-yoga-g8`: Lenovo ThinkPad X1 Yoga Gen 8 (Intel Core i7-1365U / Iris Xe, 14-inch touchscreen convertible, 32 GB RAM, 512 GB SSD, LTE; pending hardware validation). Adds ModemManager and IIO sensor integration only on this profile. LTE modem support, any vendor-required FCC unlock, SIM/APN setup, touchscreen, rotation, tablet mode and pen must be verified on the actual machine.
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
 - Plasma Wayland with SDDM, NetworkManager, PipeWire, KWallet, fingerprint authentication, printing and scanning, and the individually approved applications.
@@ -83,13 +84,23 @@ bash bootstrap.sh --tags wallet
 bash bootstrap.sh --tags deb_installer
 ```
 
-When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook` (the default) or `--profile thinkpad-p14s`. On the ThinkPad pass the profile explicitly for every invocation:
+When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook` (the default), `--profile thinkpad-p14s` or `--profile thinkpad-x1-yoga-g8`. On the ThinkPad pass the profile explicitly for every invocation:
 
 ```bash
 bash bootstrap.sh --profile thinkpad-p14s --base-only
 # Reboot manually and verify hardware before installing applications.
 bash bootstrap.sh --profile thinkpad-p14s --apps-only
 ```
+
+For the X1 Yoga Gen 8:
+
+```bash
+bash bootstrap.sh --profile thinkpad-x1-yoga-g8 --base-only
+# Reboot manually and test tablet mode and WWAN.
+bash bootstrap.sh --profile thinkpad-x1-yoga-g8 --apps-only
+```
+
+Check the modem with `mmcli -L` and `nmcli device status`; check rotation sensors with `monitor-sensor`. Configure mobile broadband in NetworkManager after verifying modem support. No automatic FCC unlock, APN, SIM PIN, or custom power tuning is applied.
 
 Before relying on the ThinkPad profile, validate AMD graphics and video acceleration, Wi-Fi/Bluetooth, audio, fingerprint/password login, suspend and battery drain, and the USB-C dock/external display. No kernel parameters, NPU software or hardware-specific power tuning are applied.
 

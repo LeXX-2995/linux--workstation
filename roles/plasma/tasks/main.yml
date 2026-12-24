@@ -1,25 +1,7 @@
 ---
 - name: Install the approved Plasma desktop components
   ansible.builtin.apt:
-    name:
-      - plasma-desktop
-      - plasma-workspace
-      - plasma-session-wayland
-      - kwin-wayland
-      - sddm
-      - sddm-theme-breeze
-      - breeze
-      - breeze-icon-theme
-      - systemsettings
-      - kscreen
-      - polkit-kde-agent-1
-      - xdg-desktop-portal-kde
-      - kde-config-gtk-style
-      - breeze-gtk-theme
-      - libglib2.0-bin
-      - dconf-gsettings-backend
-      - dconf-service
-      - dbus-daemon
+    name: "{{ ['plasma-desktop', 'plasma-workspace', 'plasma-session-wayland', 'kwin-wayland', 'sddm', 'sddm-theme-breeze', 'breeze', 'breeze-icon-theme', 'systemsettings', 'kscreen', 'polkit-kde-agent-1', 'xdg-desktop-portal-kde', 'kde-config-gtk-style', 'breeze-gtk-theme', 'libglib2.0-bin', 'dconf-gsettings-backend', 'dconf-service', 'dbus-daemon'] + (workstation_plasma_extra_packages | default([])) }}"
     state: present
     install_recommends: false
     policy_rc_d: 101
