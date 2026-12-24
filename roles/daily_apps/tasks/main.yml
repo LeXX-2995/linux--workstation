@@ -13,6 +13,7 @@
     - /usr/local/share/applications
 
 - name: Install the official Anthropic repository signing key
+  when: workstation_claude_enabled | bool
   ansible.builtin.get_url:
     url: https://downloads.claude.ai/claude-desktop/key.asc
     dest: /etc/apt/keyrings/workstation-claude-desktop.asc
@@ -21,6 +22,7 @@
     mode: '0644'
 
 - name: Configure the signed Claude Desktop APT repository
+  when: workstation_claude_enabled | bool
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/workstation-claude-desktop.sources
     owner: root
@@ -35,6 +37,7 @@
       Signed-By: /etc/apt/keyrings/workstation-claude-desktop.asc
 
 - name: Install Claude Desktop
+  when: workstation_claude_enabled | bool
   ansible.builtin.apt:
     name: claude-desktop
     state: present

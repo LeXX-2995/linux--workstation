@@ -28,3 +28,6 @@ workstation_plasma_extra_packages:
 
 # Keep Android SDK and MAUI development tools, without an emulator or KVM setup.
 workstation_android_emulator_enabled: false
+
+# Claude Desktop is not needed on this workstation.
+workstation_claude_enabled: false
