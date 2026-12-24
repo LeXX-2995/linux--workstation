@@ -14,6 +14,75 @@
       - kscreen
       - polkit-kde-agent-1
       - xdg-desktop-portal-kde
+      - kde-config-gtk-style
+      - breeze-gtk-theme
+      - libglib2.0-bin
+      - dconf-gsettings-backend
+      - dconf-service
+      - dbus-daemon
     state: present
     install_recommends: false
     policy_rc_d: 101
+
+- name: Configure GTK window buttons for the desktop user
+  when: not ansible_check_mode
+  block:
+    - name: Resolve desktop user details
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ workstation_android_user }}"
+
+    - name: Set GTK configuration paths
+      ansible.builtin.set_fact:
+        workstation_gtk_home: "{{ ansible_facts.getent_passwd[workstation_android_user][4] }}"
+        workstation_gtk_bus: "/run/user/{{ ansible_facts.getent_passwd[workstation_android_user][1] }}/bus"
+
+    - name: Check for an existing desktop session bus
+      ansible.builtin.stat:
+        path: "{{ workstation_gtk_bus }}"
+      register: workstation_gtk_bus_stat
+
+    - name: Read and configure GTK window decorations as the desktop user
+      become: true
+      become_user: "{{ workstation_android_user }}"
+      environment:
+        HOME: "{{ workstation_gtk_home }}"
+        XDG_CONFIG_HOME: "{{ workstation_gtk_home }}/.config"
+        GSETTINGS_BACKEND: dconf
+        DBUS_SESSION_BUS_ADDRESS: "{{ ('unix:path=' ~ workstation_gtk_bus) if (workstation_gtk_bus_stat.stat.issock | default(false)) else '' }}"
+      block:
+        - name: Read the GTK title bar button layout
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/gsettings
+              - get
+              - org.gnome.desktop.wm.preferences
+              - button-layout
+          register: workstation_gtk_buttons
+          changed_when: false
+
+        - name: Enable GTK title bar buttons in the existing desktop session
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/gsettings
+              - set
+              - org.gnome.desktop.wm.preferences
+              - button-layout
+              - ':minimize,maximize,close'
+          when:
+            - workstation_gtk_bus_stat.stat.issock | default(false)
+            - (workstation_gtk_buttons.stdout | trim) != "':minimize,maximize,close'"
+
+        - name: Enable GTK title bar buttons before the first desktop session
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/dbus-run-session
+              - --
+              - /usr/bin/gsettings
+              - set
+              - org.gnome.desktop.wm.preferences
+              - button-layout
+              - ':minimize,maximize,close'
+          when:
+            - not (workstation_gtk_bus_stat.stat.issock | default(false))
+            - (workstation_gtk_buttons.stdout | trim) != "':minimize,maximize,close'"
