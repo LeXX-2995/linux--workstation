@@ -14,5 +14,6 @@
       - ethtool
       - openssh-client
       - rsync
+      - postgresql-client
     state: present
     install_recommends: false

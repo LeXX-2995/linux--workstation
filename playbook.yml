@@ -54,6 +54,7 @@
       tags: ide
     - role: nodejs
       tags: nodejs
+      when: workstation_nodejs_enabled | default(true) | bool
     - role: anydesk
       tags: anydesk
     - role: daily_apps

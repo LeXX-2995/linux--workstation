@@ -31,3 +31,6 @@ workstation_android_emulator_enabled: false
 
 # Claude Desktop is not needed on this workstation.
 workstation_claude_enabled: false
+
+# Node.js and its bundled npm/npx are not needed on this workstation.
+workstation_nodejs_enabled: false
