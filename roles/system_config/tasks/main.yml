@@ -145,6 +145,35 @@
     name: power-profiles-daemon.service
     enabled: true
 
+- name: Persist inotify limits for development tools
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-workstation-inotify.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    content: |
+      fs.inotify.max_user_watches = 1048576
+      fs.inotify.max_user_instances = 1024
+
+- name: Read active inotify limits
+  ansible.builtin.command:
+    argv: [sysctl, -n, "{{ item.key }}"]
+  loop:
+    - { key: fs.inotify.max_user_watches, value: '1048576' }
+    - { key: fs.inotify.max_user_instances, value: '1024' }
+  register: workstation_inotify_limits
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Apply inotify limits without restarting services
+  ansible.builtin.command:
+    argv: [sysctl, -w, "{{ item.item.key }}={{ item.item.value }}"]
+  loop: "{{ workstation_inotify_limits.results | default([]) }}"
+  when:
+    - not ansible_check_mode
+    - (item.stdout | trim) != item.item.value
+
 # Keep the existing Bash login shell. Secure Boot, shim, GRUB settings and
 # firmware updates are deliberately not modified. Both kernel metapackages remain.
 # No live restart of NetworkManager, SDDM or the workstation is performed.
