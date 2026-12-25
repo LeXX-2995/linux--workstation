@@ -4,7 +4,7 @@
   become_user: "{{ workstation_android_user }}"
   vars:
     jetbrains_dir: "{{ workstation_jetbrains_root }}/{{ jetbrains_product.id }}"
-    jetbrains_bin: "{{ jetbrains_dir }}/bin/{{ jetbrains_product.launcher }}.sh"
+    jetbrains_bin: "{{ jetbrains_dir }}/bin/{{ jetbrains_product.launcher }}"
     jetbrains_legacy_dir: "/opt/jetbrains/{{ jetbrains_product.id }}-{{ jetbrains_product.version }}"
   block:
     - name: Check the existing user installation directory
@@ -29,7 +29,7 @@
       block:
         - name: Check for the previously installed system IDE
           ansible.builtin.stat:
-            path: "{{ jetbrains_legacy_dir }}/bin/{{ jetbrains_product.launcher }}.sh"
+            path: "{{ jetbrains_legacy_dir }}/bin/{{ jetbrains_product.launcher }}"
           register: jetbrains_legacy
 
         - name: Create private staging directory on the destination filesystem
@@ -102,7 +102,7 @@
 
         - name: Verify the staged launcher
           ansible.builtin.stat:
-            path: "{{ jetbrains_stage.path }}/app/bin/{{ jetbrains_product.launcher }}.sh"
+            path: "{{ jetbrains_stage.path }}/app/bin/{{ jetbrains_product.launcher }}"
           register: jetbrains_verified
 
         - name: Require an executable and user-owned launcher
