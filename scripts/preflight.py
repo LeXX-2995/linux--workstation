@@ -71,7 +71,8 @@ def main():
     available = {role["role"] for role in play["roles"]}
     selected = set(args.tags.split(","))
     if selected == {"all"}:
-        selected = available
+        selected = {role['role'] for role in play['roles']
+                    if 'never' not in role.get('tags', [])}
     elif not selected <= available:
         parser.error(f"Unknown roles: {', '.join(sorted(selected - available))}")
 
@@ -79,6 +80,8 @@ def main():
     for role in play["roles"]:
         name = role["role"]
         if name not in selected or name in EXTERNAL_REPOSITORY_ROLES:
+            continue
+        if name == 'postgresql_server' and not profile.get('workstation_postgresql_server_enabled', False):
             continue
         path = ROOT / "roles" / name / "tasks" / "main.yml"
         names.update(apt_names(read_yaml(path), profile))

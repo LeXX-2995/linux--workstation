@@ -6,7 +6,7 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 
 - Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64; base and MAUI debugging validated on a real workstation).
 - Profile `thinkpad-p14s`: Lenovo ThinkPad P14s Gen 6 AMD (Ryzen AI 9 HX PRO 370 / Radeon 890M, amd64; pending real-hardware validation). All profiles use the current Ubuntu OEM kernel family with a Generic fallback. The P14s uses AMD microcode and Mesa graphics without Intel media drivers or thermald.
-- Profile `thinkpad-x1-yoga-g8`: Lenovo ThinkPad X1 Yoga Gen 8 (Intel Core i7-1365U / Iris Xe, 14-inch touchscreen convertible, 32 GB RAM, 512 GB SSD, LTE; pending hardware validation). Adds ModemManager and IIO sensor integration only on this profile. Android emulator installation and KVM setup are disabled; Android SDK and MAUI remain available for physical devices. Claude Desktop and its APT repository, as well as Node.js and its bundled npm/npx, are also skipped. LTE modem support, any vendor-required FCC unlock, SIM/APN setup, touchscreen, rotation, tablet mode and pen must be verified on the actual machine.
+- Profile `thinkpad-x1-yoga-g8`: Lenovo ThinkPad X1 Yoga Gen 8 (Intel Core i7-1365U / Iris Xe, 14-inch touchscreen convertible, 32 GB RAM, 512 GB SSD, LTE; pending hardware validation). Adds ModemManager and IIO sensor integration only on this profile. Android emulator installation and KVM setup are disabled; Android SDK and MAUI remain available for physical devices. Claude Desktop and its APT repository, Node.js and its bundled npm/npx, and the local PostgreSQL server are also skipped. LTE modem support, any vendor-required FCC unlock, SIM/APN setup, touchscreen, rotation, tablet mode and pen must be verified on the actual machine.
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
 - Plasma Wayland with SDDM, NetworkManager, PipeWire, KWallet, fingerprint authentication, printing and scanning, and the individually approved applications.
@@ -67,6 +67,18 @@ bash bootstrap.sh --apps-only
 ```
 
 Alternatively, `bash bootstrap.sh` applies **all** roles in one run; the two-stage approach is preferable for a first deployment because desktop access does not wait for SDK and IDE downloads.
+
+## Local PostgreSQL 18
+
+The EliteBook and ThinkPad P14s profiles install PostgreSQL 18 during the normal or apps-only deployment. The X1 Yoga profile installs client tools only, including when the server role is selected explicitly. To apply just the server role on an enabled profile:
+
+```bash
+bash bootstrap.sh --profile thinkpad-p14s --tags postgresql_server
+```
+
+The role is excluded from base-only deployments and disabled on X1 Yoga. It uses Ubuntu's PostgreSQL 18 packages, enables automatic startup of cluster 18/main, and restricts listening to localhost on port 5432. It creates a login role matching the desktop user with CREATEDB but without superuser or role-administration privileges, and a same-named database. Existing databases and passwords are preserved. The role verifies both socket and TCP connections without password prompts. For DataGrip, use 127.0.0.1:5432 and the desktop username as both user and initial database, leaving the password empty.
+
+The local TCP trust rule is limited to the development role and IPv4 loopback: **any local process can impersonate that role**. Use this only on a trusted personal development workstation, never on a shared or production server. Prefer peer authentication over the local Unix socket for CLI tools. Do not point agents or tests at production; use separate disposable databases for each project. Test connectivity with `PGCONNECT_TIMEOUT=5 psql -X -w -d "$USER" -c 'SELECT current_user'` before attempting migrations.
 
 ## Other deployment options
 

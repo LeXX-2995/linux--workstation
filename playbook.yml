@@ -63,3 +63,6 @@
       tags: opencloud
     - role: wireguard
       tags: wireguard
+    - role: postgresql_server
+      tags: postgresql_server
+      when: workstation_postgresql_server_enabled | default(false) | bool

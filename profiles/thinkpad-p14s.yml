@@ -20,3 +20,6 @@ workstation_power_extra_packages: []
 # Keep SOF firmware available for AMD ACP audio configurations.
 workstation_audio_extra_packages:
   - firmware-sof-signed
+
+# Local PostgreSQL 18 for development and testing.
+workstation_postgresql_server_enabled: true

@@ -9,7 +9,7 @@ workstation_user=""
 tags=""
 mode=apply
 base_tags=kernel,graphics,plasma,wallpapers,networking,power,audio,desktop_apps,deb_installer,printing,wallet,fingerprint,cli,system_config,wireguard
-apps_tags=dotnet,android,ide,nodejs,anydesk,daily_apps,opencloud
+apps_tags=dotnet,android,ide,nodejs,anydesk,daily_apps,opencloud,postgresql_server
 
 usage() {
     cat <<'EOF'
@@ -23,7 +23,8 @@ Usage: bash bootstrap.sh [options]
   --syntax-check    Bootstrap Ansible and check playbook syntax only
   --list-tags       Bootstrap Ansible and list available roles
   -h, --help        Show this help
-Without options, all approved roles are applied.
+Without options, all standard roles are applied.
+  --tags postgresql_server installs the local development database on enabled profiles.
 EOF
 }
 

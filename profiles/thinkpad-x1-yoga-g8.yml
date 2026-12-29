@@ -34,3 +34,6 @@ workstation_claude_enabled: false
 
 # Node.js and its bundled npm/npx are not needed on this workstation.
 workstation_nodejs_enabled: false
+
+# Only the common PostgreSQL client is needed.
+workstation_postgresql_server_enabled: false

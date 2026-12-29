@@ -1,0 +1,169 @@
+---
+- name: Validate the selected development account
+  ansible.builtin.assert:
+    that:
+      - workstation_android_user is match('^[a-z_][a-z0-9_-]{0,62}$')
+      - workstation_android_user != 'root'
+      - workstation_android_user != 'postgres'
+      - workstation_android_user is not match('^pg_')
+    fail_msg: Select a regular workstation user.
+
+- name: Install PostgreSQL 18 from Ubuntu
+  ansible.builtin.apt:
+    name:
+      - postgresql-18
+      - postgresql-client-18
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Configure the local PostgreSQL development cluster
+  when: not ansible_check_mode
+  block:
+    - name: Inspect the PostgreSQL 18 main cluster
+      ansible.builtin.command:
+        argv: [pg_lsclusters, --no-header, '18', main]
+      register: workstation_pg_cluster
+      changed_when: false
+
+    - name: Require the expected cluster and port
+      ansible.builtin.assert:
+        that:
+          - workstation_pg_cluster.stdout_lines | length == 1
+          - workstation_pg_cluster.stdout.split()[0:3] == ['18', 'main', '5432']
+        fail_msg: Inspect pg_lsclusters before continuing; no existing cluster will be replaced.
+
+    - name: Restrict the database listener to localhost
+      ansible.builtin.lineinfile:
+        path: /etc/postgresql/18/main/postgresql.conf
+        regexp: '^\s*#?\s*listen_addresses\s*='
+        line: "listen_addresses = 'localhost'"
+        backup: true
+      register: workstation_pg_listener
+
+    - name: Enable automatic startup of the development cluster
+      ansible.builtin.lineinfile:
+        path: /etc/postgresql/18/main/start.conf
+        regexp: '^\s*(auto|manual|disabled)\s*$'
+        line: auto
+        backup: true
+      register: workstation_pg_autostart
+
+    - name: Re-read systemd cluster startup configuration
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: workstation_pg_autostart.changed
+
+    - name: Enable the PostgreSQL boot service
+      ansible.builtin.systemd_service:
+        name: postgresql.service
+        enabled: true
+
+    - name: Ensure the development cluster is running with the local listener
+      ansible.builtin.systemd_service:
+        name: postgresql@18-main.service
+        state: "{{ 'restarted' if workstation_pg_listener.changed else 'started' }}"
+
+    - name: Check effective listen addresses
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -X, -w, -h, /var/run/postgresql, -p, '5432', -U, postgres, -d, postgres, -At, -v, ON_ERROR_STOP=1, -c, 'SHOW listen_addresses']
+      register: workstation_pg_effective_listener
+      changed_when: false
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+
+    - name: Require loopback-only listening before enabling passwordless access
+      ansible.builtin.assert:
+        that: workstation_pg_effective_listener.stdout | trim == 'localhost'
+
+    - name: Inspect the development database role
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -X, -w, -h, /var/run/postgresql, -p, '5432', -U, postgres, -d, postgres, -At, -v, ON_ERROR_STOP=1]
+        stdin: |
+          SELECT CASE WHEN rolcanlogin AND rolcreatedb AND NOT rolsuper
+             AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls
+             AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid)
+             THEN 'ok' ELSE 'unexpected' END
+          FROM pg_roles WHERE rolname = '{{ workstation_android_user }}';
+      register: workstation_pg_role
+      changed_when: false
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+
+    - name: Refuse unexpected privileges on an existing development role
+      ansible.builtin.assert:
+        that: workstation_pg_role.stdout | trim in ['', 'ok']
+        fail_msg: Existing database role has unexpected privileges; inspect it manually.
+
+    - name: Create the local development role without a password
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [createuser, -w, -h, /var/run/postgresql, -p, '5432', -U, postgres, --createdb, --no-superuser, --no-createrole, --no-replication, --, "{{ workstation_android_user }}"]
+      when: workstation_pg_role.stdout | trim == ''
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+
+    - name: Inspect the default development database
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -X, -w, -h, /var/run/postgresql, -p, '5432', -U, postgres, -d, postgres, -At, -v, ON_ERROR_STOP=1]
+        stdin: |
+          SELECT pg_get_userbyid(datdba) FROM pg_database
+          WHERE datname = '{{ workstation_android_user }}';
+      register: workstation_pg_db
+      changed_when: false
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+
+    - name: Refuse to change ownership of an existing database
+      ansible.builtin.assert:
+        that: workstation_pg_db.stdout | trim in ['', workstation_android_user]
+
+    - name: Create the default development database
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [createdb, -w, -h, /var/run/postgresql, -p, '5432', -U, postgres, --owner, "{{ workstation_android_user }}", --, "{{ workstation_android_user }}"]
+      when: workstation_pg_db.stdout | trim == ''
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+
+    - name: Allow passwordless TCP access for only the local development role
+      ansible.builtin.blockinfile:
+        path: /etc/postgresql/18/main/pg_hba.conf
+        insertbefore: BOF
+        marker: '# {mark} WORKSTATION LOCAL DEVELOPMENT'
+        block: |
+          host all {{ workstation_android_user }} 127.0.0.1/32 trust
+        backup: true
+      register: workstation_pg_hba
+
+    - name: Check the authentication file for parse errors
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -X, -w, -h, /var/run/postgresql, -p, '5432', -U, postgres, -d, postgres, -At, -v, ON_ERROR_STOP=1, -c, 'SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL']
+      register: workstation_pg_hba_errors
+      changed_when: false
+      failed_when: workstation_pg_hba_errors.rc != 0 or (workstation_pg_hba_errors.stdout | trim) != '0'
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+
+    - name: Reload the local cluster authentication configuration
+      ansible.builtin.systemd_service:
+        name: postgresql@18-main.service
+        state: reloaded
+      when: workstation_pg_hba.changed
+
+    - name: Verify socket and TCP connections without password prompts
+      become_user: "{{ workstation_android_user }}"
+      ansible.builtin.command:
+        argv: [psql, -X, -w, -h, "{{ item }}", -p, '5432', -U, "{{ workstation_android_user }}", -d, "{{ workstation_android_user }}", -At, -v, ON_ERROR_STOP=1, -c, 'SELECT current_user']
+      loop: [/var/run/postgresql, '127.0.0.1']
+      register: workstation_pg_test
+      changed_when: false
+      failed_when: workstation_pg_test.rc != 0 or (workstation_pg_test.stdout | trim) != workstation_android_user
+      environment:
+        PGCONNECT_TIMEOUT: '5'
+        PGPASSFILE: /dev/null
+        PGPASSWORD: ''
