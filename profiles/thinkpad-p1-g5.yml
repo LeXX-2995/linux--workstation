@@ -1,0 +1,26 @@
+---
+# Lenovo ThinkPad P1 Gen 5 — Intel Core i7-12800H / Iris Xe / RTX 3070 Ti Laptop.
+# MTM 21DDS0EB00; AX211 Wi-Fi/Bluetooth; Goodix MOC 27c6:6594.
+# Keep firmware in Hybrid Graphics mode; validate s2idle on target hardware.
+workstation_kernel_packages:
+  - linux-oem-7.3
+  - linux-firmware
+  - intel-microcode
+  - fwupd
+
+workstation_graphics_extra_packages:
+  - intel-media-va-driver
+  - ubuntu-drivers-common
+
+# Install NVIDIA's recommended Ubuntu driver separately after booting the OEM
+# kernel (see README). Do not pin a driver branch or change the PRIME mode,
+# Secure Boot, kernel parameters or suspend services during base deployment.
+workstation_power_extra_packages:
+  - thermald
+
+workstation_audio_extra_packages:
+  - firmware-sof-signed
+
+# Full personal development workstation, including the Android emulator,
+# Claude Desktop, Node.js and local PostgreSQL 18.
+workstation_postgresql_server_enabled: true

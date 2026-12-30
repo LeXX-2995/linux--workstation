@@ -7,6 +7,7 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 - Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64; base and MAUI debugging validated on a real workstation).
 - Profile `thinkpad-p14s`: Lenovo ThinkPad P14s Gen 6 AMD (Ryzen AI 9 HX PRO 370 / Radeon 890M, amd64; pending real-hardware validation). All profiles use the current Ubuntu OEM kernel family with a Generic fallback. The P14s uses AMD microcode and Mesa graphics without Intel media drivers or thermald.
 - Profile `thinkpad-x1-yoga-g8`: Lenovo ThinkPad X1 Yoga Gen 8 (Intel Core i7-1365U / Iris Xe, 14-inch touchscreen convertible, 32 GB RAM, 512 GB SSD, LTE; pending hardware validation). Adds ModemManager and IIO sensor integration only on this profile. Android emulator installation and KVM setup are disabled; Android SDK and MAUI remain available for physical devices. Claude Desktop and its APT repository, Node.js and its bundled npm/npx, and the local PostgreSQL server are also skipped. LTE modem support, any vendor-required FCC unlock, SIM/APN setup, touchscreen, rotation, tablet mode and pen must be verified on the actual machine.
+- Profile `thinkpad-p1-g5`: Lenovo ThinkPad P1 Gen 5 (Core i7-12800H / Intel Iris Xe / NVIDIA GeForce RTX 3070 Ti Laptop, AX211 Wi-Fi/Bluetooth, Goodix MOC 27c6:6594; pending hardware validation). Full development stack; installs the Ubuntu driver-selection utility, with NVIDIA driver installation performed separately after the first OEM-kernel boot.
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
 - Plasma Wayland with SDDM, NetworkManager, PipeWire, KWallet, fingerprint authentication, printing and scanning, and the individually approved applications.
@@ -70,7 +71,7 @@ Alternatively, `bash bootstrap.sh` applies **all** roles in one run; the two-sta
 
 ## Local PostgreSQL 18
 
-The EliteBook and ThinkPad P14s profiles install PostgreSQL 18 during the normal or apps-only deployment. The X1 Yoga profile installs client tools only, including when the server role is selected explicitly. To apply just the server role on an enabled profile:
+The EliteBook, ThinkPad P14s and ThinkPad P1 Gen 5 profiles install PostgreSQL 18 during the normal or apps-only deployment. The X1 Yoga profile installs client tools only, including when the server role is selected explicitly. To apply just the server role on an enabled profile:
 
 ```bash
 bash bootstrap.sh --profile thinkpad-p14s --tags postgresql_server
@@ -96,7 +97,7 @@ bash bootstrap.sh --tags wallet
 bash bootstrap.sh --tags deb_installer
 ```
 
-When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook` (the default), `--profile thinkpad-p14s` or `--profile thinkpad-x1-yoga-g8`. On the ThinkPad pass the profile explicitly for every invocation:
+When necessary, choose the target user explicitly with `--user lexx` and hardware profile with `--profile elitebook` (the default), `--profile thinkpad-p14s`, `--profile thinkpad-x1-yoga-g8` or `--profile thinkpad-p1-g5`. On a ThinkPad pass the profile explicitly for every invocation:
 
 ```bash
 bash bootstrap.sh --profile thinkpad-p14s --base-only
@@ -114,7 +115,52 @@ bash bootstrap.sh --profile thinkpad-x1-yoga-g8 --apps-only
 
 Check the modem with `mmcli -L` and `nmcli device status`; check rotation sensors with `monitor-sensor`. Configure mobile broadband in NetworkManager after verifying modem support. No automatic FCC unlock, APN, SIM PIN, or custom power tuning is applied.
 
-Before relying on the ThinkPad profile, validate AMD graphics and video acceleration, Wi-Fi/Bluetooth, audio, fingerprint/password login, suspend and battery drain, and the USB-C dock/external display. No kernel parameters, NPU software or hardware-specific power tuning are applied.
+Before relying on the ThinkPad P14s profile, validate AMD graphics and video acceleration, Wi-Fi/Bluetooth, audio, fingerprint/password login, suspend and battery drain, and the USB-C dock/external display. No kernel parameters, NPU software or hardware-specific power tuning are applied.
+
+### ThinkPad P1 Gen 5: hybrid graphics
+
+Before installing Ubuntu, keep UEFI and the existing Secure Boot setting. Use Hybrid Graphics in the firmware (Config → Display → Graphic Devices) instead of Discrete Graphics. The standard Intel graphics, firmware, thermald and fingerprint roles remain in use. No GPU power overrides, forced sleep mode, CUDA toolkit or NVIDIA driver branch are configured by the bootstrap.
+
+```bash
+bash bootstrap.sh --profile thinkpad-p1-g5 --base-only
+sudo reboot
+```
+
+After reboot, confirm the OEM kernel, display session, both GPUs and Secure Boot state before installing a driver:
+
+```bash
+uname -r
+echo "$XDG_SESSION_TYPE"
+lspci -nnk | grep -EA3 'VGA|3D|Display'
+mokutil --sb-state
+ubuntu-drivers devices
+```
+
+Use Ubuntu's recommended desktop NVIDIA driver rather than a vendor runfile, PPA or a server GPU driver. With official Ubuntu restricted and updates repositories available, run the following in a local terminal once the recommended driver has been reviewed:
+
+```bash
+sudo ubuntu-drivers install --recommended
+sudo reboot
+```
+
+If the package installation requires MOK enrollment for Secure Boot, complete the enrollment at the next boot; do not disable Secure Boot. Keep the generic kernel as a recovery option. Driver selection and installation are a separate, manual step because the recommended driver and matching signed/prebuilt or DKMS modules depend on the running kernel and available packages. Do not assume the generic fallback already has a working NVIDIA module. If the driver cannot be installed for the OEM kernel, stop and inspect package availability rather than forcing a driver or removing the fallback kernel.
+
+```bash
+nvidia-smi
+lspci -nnk | grep -EA3 'VGA|3D|Display'
+cat /sys/power/mem_sleep
+powerprofilesctl list
+fprintd-enroll
+fprintd-verify
+```
+
+Validate the internal display, external HDMI/USB-C monitors and dock, GPU offload, idle battery drain and repeated automatic suspend/resume before changing graphics or power settings. The firmware advertises S0 low-power idle rather than S3; do not force deep sleep. The Goodix fingerprint reader is listed by upstream libfprint, but enrollment and password fallback must be tested locally.
+
+Once the base and graphics are verified:
+
+```bash
+bash bootstrap.sh --profile thinkpad-p1-g5 --apps-only
+```
 
 Use `bash bootstrap.sh --help` for available options. Run Android after .NET, and app roles after the base system. Re-run failed roles using the same command after fixing the error. Do not run directly in the installer environment or on Fedora.
 
