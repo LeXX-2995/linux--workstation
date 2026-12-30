@@ -4,3 +4,28 @@
     name: "{{ ['libgl1-mesa-dri', 'mesa-vulkan-drivers', 'xwayland', 'mesa-utils'] + (workstation_graphics_extra_packages | default([])) }}"
     state: present
     install_recommends: false
+
+- name: Configure NVIDIA S0ix on validated hardware profiles
+  when: workstation_nvidia_s0ix_enabled | default(false) | bool
+  block:
+    - name: Enable NVIDIA S0ix power management
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/99-workstation-nvidia-s0ix.conf
+        content: |
+          options nvidia NVreg_EnableS0ixPowerManagement=1
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: workstation_nvidia_s0ix_config
+
+    - name: Update initramfs for installed kernels after NVIDIA S0ix configuration changes
+      ansible.builtin.command:
+        argv:
+          - update-initramfs
+          - -u
+          - -k
+          - all
+      when:
+        - workstation_nvidia_s0ix_config.changed
+        - not ansible_check_mode

@@ -7,7 +7,7 @@ Reproducible, deliberately minimal Ubuntu 26.04 LTS workstation for .NET develop
 - Profile `elitebook`: HP EliteBook 840 G10 (Intel Raptor Lake, amd64; base and MAUI debugging validated on a real workstation).
 - Profile `thinkpad-p14s`: Lenovo ThinkPad P14s Gen 6 AMD (Ryzen AI 9 HX PRO 370 / Radeon 890M, amd64; pending real-hardware validation). All profiles use the current Ubuntu OEM kernel family with a Generic fallback. The P14s uses AMD microcode and Mesa graphics without Intel media drivers or thermald.
 - Profile `thinkpad-x1-yoga-g8`: Lenovo ThinkPad X1 Yoga Gen 8 (Intel Core i7-1365U / Iris Xe, 14-inch touchscreen convertible, 32 GB RAM, 512 GB SSD, LTE; pending hardware validation). Adds ModemManager and IIO sensor integration only on this profile. Android emulator installation and KVM setup are disabled; Android SDK and MAUI remain available for physical devices. Claude Desktop and its APT repository, Node.js and its bundled npm/npx, and the local PostgreSQL server are also skipped. LTE modem support, any vendor-required FCC unlock, SIM/APN setup, touchscreen, rotation, tablet mode and pen must be verified on the actual machine.
-- Profile `thinkpad-p1-g5`: Lenovo ThinkPad P1 Gen 5 (Core i7-12800H / Intel Iris Xe / NVIDIA GeForce RTX 3070 Ti Laptop, AX211 Wi-Fi/Bluetooth, Goodix MOC 27c6:6594; pending hardware validation). Full development stack; installs the Ubuntu driver-selection utility, with NVIDIA driver installation performed separately after the first OEM-kernel boot.
+- Profile `thinkpad-p1-g5`: Lenovo ThinkPad P1 Gen 5 (Core i7-12800H / Intel Iris Xe / NVIDIA GeForce RTX 3070 Ti Laptop, AX211 Wi-Fi/Bluetooth, Goodix MOC 27c6:6594; internal graphics and s2idle validated, external monitors and docks pending validation). Full development stack; enables the tested NVIDIA S0ix option and installs the Ubuntu driver-selection utility, with NVIDIA driver installation performed separately after the first OEM-kernel boot.
 - Ubuntu Server 26.04.1 LTS amd64, installed normally on the target machine.
 - OEM kernel `linux-oem-7.3` plus Ubuntu Generic fallback; keep Secure Boot and the existing boot settings.
 - Plasma Wayland with SDDM, NetworkManager, PipeWire, KWallet, fingerprint authentication, printing and scanning, and the individually approved applications.
@@ -119,7 +119,7 @@ Before relying on the ThinkPad P14s profile, validate AMD graphics and video acc
 
 ### ThinkPad P1 Gen 5: hybrid graphics
 
-Before installing Ubuntu, keep UEFI and the existing Secure Boot setting. Use Hybrid Graphics in the firmware (Config → Display → Graphic Devices) instead of Discrete Graphics. The standard Intel graphics, firmware, thermald and fingerprint roles remain in use. No GPU power overrides, forced sleep mode, CUDA toolkit or NVIDIA driver branch are configured by the bootstrap.
+Before installing Ubuntu, keep UEFI and the existing Secure Boot setting. Use Hybrid Graphics in the firmware (Config → Display → Graphic Devices) instead of Discrete Graphics. The standard Intel graphics, firmware, thermald and fingerprint roles remain in use. The only NVIDIA power override is the tested S0ix option. No forced sleep mode, CUDA toolkit or NVIDIA driver branch is configured by the bootstrap.
 
 ```bash
 bash bootstrap.sh --profile thinkpad-p1-g5 --base-only
@@ -154,7 +154,53 @@ fprintd-enroll
 fprintd-verify
 ```
 
-Validate the internal display, external HDMI/USB-C monitors and dock, GPU offload, idle battery drain and repeated automatic suspend/resume before changing graphics or power settings. The firmware advertises S0 low-power idle rather than S3; do not force deep sleep. The Goodix fingerprint reader is listed by upstream libfprint, but enrollment and password fallback must be tested locally.
+Validate the internal display, external HDMI/USB-C monitors and dock, GPU offload, idle battery drain and repeated automatic suspend/resume. The firmware advertises S0 low-power idle rather than S3; do not force deep sleep. The Goodix fingerprint reader is listed by upstream libfprint, but enrollment and password fallback must be tested locally.
+
+#### NVIDIA S0ix power management
+
+Only the P1 profile enables `NVreg_EnableS0ixPowerManagement=1` in
+`/etc/modprobe.d/99-workstation-nvidia-s0ix.conf`. The graphics role updates
+initramfs for installed kernels when this file changes. It does not change
+PRIME mode, Runtime D3 settings or NVIDIA suspend services, and does not
+reboot automatically.
+
+On the tested P1 (OEM 7.3.0-1008, NVIDIA 620.85.02, PRIME on-demand,
+s2idle), the Intel PMC S0ix counter advanced by about 4 h 56 min during a
+4 h 56 min suspend. Average battery drain was approximately 1.69 W over
+the 4 h 58 min measurement interval, compared to approximately 2.74 W
+during an earlier 30-minute test without this option. These are individual
+measurements, not guaranteed battery performance. External displays and
+docks have not yet been tested.
+
+To apply the graphics role on an existing P1 installation:
+
+```bash
+bash bootstrap.sh --profile thinkpad-p1-g5 --tags graphics
+# Reboot manually if the configuration changed.
+```
+
+After reboot, verify the NVIDIA S0ix setting and compare the Intel PMC
+counter before and after suspend:
+
+```bash
+cat /proc/driver/nvidia/gpus/0000:01:00.0/power
+grep -i S0ix /proc/driver/nvidia/params
+sudo cat /sys/kernel/debug/pmc_core/slp_s0_residency_usec
+```
+
+If a driver update causes a regression, temporarily remove the managed
+configuration, rebuild initramfs and reboot to test the previous default:
+
+```bash
+sudo rm /etc/modprobe.d/99-workstation-nvidia-s0ix.conf
+sudo update-initramfs -u -k all
+sudo reboot
+```
+
+The graphics role will restore the option if it is run again on the P1
+profile; avoid reapplying it until the regression is understood. If an
+initramfs update fails, resolve the error and rerun
+`sudo update-initramfs -u -k all` before rebooting.
 
 Once the base and graphics are verified:
 

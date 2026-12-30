@@ -14,7 +14,10 @@ workstation_graphics_extra_packages:
 
 # Install NVIDIA's recommended Ubuntu driver separately after booting the OEM
 # kernel (see README). Do not pin a driver branch or change the PRIME mode,
-# Secure Boot, kernel parameters or suspend services during base deployment.
+# Secure Boot, sleep mode or suspend services during base deployment.
+# Enable the NVIDIA S0ix option validated on this P1 with hybrid graphics.
+workstation_nvidia_s0ix_enabled: true
+
 workstation_power_extra_packages:
   - thermald
 
